@@ -218,6 +218,7 @@ namespace BusSim
     {
         public Area Bay;
         public LineFeature ConfirmLine;
+        public float LeaveS;              // 한 번 들어갔던 차의 뒷바퀴가 여기를 지나면 코스를 떠난 것으로 본다
         bool entered, forwardEntry, parked;
 
         public override void Reset() { base.Reset(); entered = forwardEntry = parked = false; }
@@ -227,7 +228,7 @@ namespace BusSim
             var bus = m.Bus;
             bool frontIn = Bay.Contains(bus.FrontAxle);
             bool rearIn = Bay.Contains(bus.Pos);
-            if (!entered && (frontIn || rearIn))
+            if (!entered && rearIn) // 왼쪽으로 크게 돌아 들어올 때 앞바퀴만 칸에 스치는 것은 진입이 아니다
             {
                 entered = true;
                 if (bus.Speed > 0.05f) forwardEntry = true;
@@ -238,6 +239,7 @@ namespace BusSim
                 m.Say("confirm", false, true);
                 m.Flash("주차 확인 (앞·뒤 바퀴 확인선 접촉) — 전진으로 출발하세요");
             }
+            if (bus.Speed > 0.05f && ((parked && !frontIn && !rearIn) || (entered && F.S(bus.Pos) > LeaveS))) ForceEnd = true;
         }
 
         public override void OnEnd(ExamManager m)

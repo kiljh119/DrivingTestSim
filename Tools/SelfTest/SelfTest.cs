@@ -25,7 +25,7 @@ public class SelfTest : MonoBehaviour
         if (B.Spec.AutoTransmission) { B.AutoSlot = v < 0 ? 1 : 3; B.ClutchPedal = 0; B.Throttle = 0; }
         else B.ClutchPedal = 1;
         B.BrakePedal = 0f; B.BrakeApplied = 0f;
-        B.SteerWheelDeg = steer * B.Spec.SteeringLock; B.Speed = v; B.ParkingBrake = false; var p = B.Pos; B.Simulate(DT); X.Tick(DT);
+        B.SteerWheelDeg = steer * B.Spec.SteeringLock; B.Speed = v; B.ParkingBrake = false; var p = B.Pos; bool was = X.Failed; B.Simulate(DT); X.Tick(DT); if (X.Failed && !was) L($"  FAILED AT {B.Pos} h {B.Heading * 57.3f:0} front {B.FrontBumper} wheels {B.WheelPos(0)} {B.WheelPos(1)} {B.WheelPos(2)} {B.WheelPos(3)}");
         if (C.Emergency.SirenOn) { emCount++; L($"  siren at {B.Pos}"); Wait(1f); B.Hazard = true; Wait(4f); B.Hazard = false; }
         return (B.Pos - p).magnitude;
     }
@@ -125,7 +125,7 @@ public class SelfTest : MonoBehaviour
         R.StartPractice(0); yield return null; R.Rig.enabled = false; var cam = R.Rig.Main; cam.transform.position = top; cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = fov; yield return Shot("c_" + tag + "_top", 3);
         foreach (var n in new[] { "walk", "hill", "crank", "stop", "cross", "park" }) { var s = GameObject.Find("Sign_" + n); if (s == null) continue; var tr = s.transform; cam.transform.position = tr.position - tr.forward * 3f; cam.transform.rotation = tr.rotation; cam.fieldOfView = 40; yield return Shot("c_" + tag + "_s_" + n, 2); }
         { var tr = GameObject.Find("ArrowLamp").transform; cam.transform.position = tr.position - tr.forward * 9f + Vector3.down * 2.5f; cam.transform.LookAt(tr.position); cam.fieldOfView = 40; yield return Fr(8); yield return Shot("c_" + tag + "_signal", 2); }
-        for (int i = 0; i < 4; i++) { Vector2 q = tag == "bus" ? new[] { new Vector2(63, 46.5f), new Vector2(37, 80), new Vector2(98, 34), new Vector2(103, 80) }[i] : new[] { new Vector2(57, 41), new Vector2(34, 66), new Vector2(22, 5), new Vector2(20, 22) }[i]; cam.transform.position = new Vector3(q.x, 22, q.y); cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = 50; yield return Shot("c_" + tag + "_z" + i, 2); } R.Rig.enabled = true;
+        for (int i = 0; i < 4; i++) { Vector2 q = tag == "bus" ? new[] { new Vector2(54, 34), new Vector2(66, 16), new Vector2(34, 54), new Vector2(26, 20) }[i] : new[] { new Vector2(32, 79), new Vector2(20, 38), new Vector2(47, 40), new Vector2(14, 8) }[i]; cam.transform.position = new Vector3(q.x, 22, q.y); cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = 50; yield return Shot("c_" + tag + "_z" + i, 2); } R.Rig.enabled = true;
     }
     IEnumerator Fr(float sec) { for (float t = 0; t < sec; t += Time.deltaTime) yield return null; }
     float laneH; Vector2 laneP;
@@ -143,16 +143,16 @@ public class SelfTest : MonoBehaviour
         yield return Tap(Pad.Down); yield return Shot2("pad_menu"); yield return Tap(Pad.Up); yield return Tap(Pad.South); yield return Fr(.3f); PS("menu A");
         yield return Shot2("pad_prep"); V.Buttons = Pad.LB; Put(); yield return Fr(.5f); yield return Tap(Pad.West); yield return Tap(Pad.North); yield return Fr(8); PS("started");
         yield return Tap(Pad.Start); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.Left); yield return Tap(Pad.South); PS("in gear");
-        laneP = new Vector2(0, 2.3f); laneH = E; V.Buttons = 0; V.RY = -1; Put(); yield return Creep(0); PS("moving off");
-        yield return Drive(() => Fx > 36, 8); if (B.LeftSignal) yield return Tap(Pad.Left); yield return Drive(() => Fx > 45, 8); yield return Drive(() => Fx > 48.2f, 5, 0); yield return Stop(.35f); yield return Fr(1); PS("crosswalk stop");
+        laneP = new Vector2(0, 73.35f); laneH = W; V.Buttons = 0; V.RY = -1; Put(); yield return Creep(0); PS("moving off");
+        yield return Drive(() => Fx < 77, 8); if (B.LeftSignal) yield return Tap(Pad.Left); yield return Drive(() => Fx < 72.5f, 8); yield return Drive(() => Fx < 70.1f, 5, 0); yield return Stop(.35f); yield return Fr(1); PS("crosswalk stop");
         yield return Tap(Pad.Start); yield return Fr(.3f); PS("paused"); yield return Shot2("pad_pause"); float tt = X.TotalTime; yield return Fr(1); L($"PAD pause clock moved {X.TotalTime - tt:0.00}"); yield return Tap(Pad.Down); yield return Tap(Pad.Down); yield return Tap(Pad.South); L("PAD help open " + R.ShowHelp); yield return Shot2("pad_help"); yield return Tap(Pad.East); L($"PAD help open {R.ShowHelp} state {R.St}"); yield return Tap(Pad.East); PS("resumed");
-        yield return Creep(.15f); yield return Drive(() => Fx > 72.5f, 12); yield return Stop(.5f); yield return Tap(Pad.South); V.LT = 0; Put(); yield return Fr(3.5f); PS("hill stopped, P on");
-        var hp = B.Pos; V.RT = .45f; for (float c = 1; c > .58f; c -= Time.deltaTime * .5f) { V.RY = -c; Put(); yield return null; } yield return Fr(.4f); L($"PAD biting rpm {B.Rpm:0} clutch {B.ClutchPedal:0.00}"); yield return Tap(Pad.South); float back = 0; for (float c = .58f; c > 0; c -= Time.deltaTime * .2f) { V.RY = -c; Steer(); Put(); back = Mathf.Min(back, B.Pos.x - hp.x); yield return null; } V.RY = 0; Put(); L($"PAD hill rollback {-back * 100:0}cm");
-        yield return Drive(() => B.Pos.x > 122, 12); PS("after hill"); yield return Stop(.6f); V.LT = 0; V.RY = 0; Put();
+        yield return Creep(.15f); yield return Drive(() => Fx < 50.5f, 12); yield return Stop(.5f); yield return Tap(Pad.South); V.LT = 0; Put(); yield return Fr(3.5f); PS("hill stopped, P on");
+        var hp = B.Pos; V.RT = .45f; for (float c = 1; c > .58f; c -= Time.deltaTime * .5f) { V.RY = -c; Put(); yield return null; } yield return Fr(.4f); L($"PAD biting rpm {B.Rpm:0} clutch {B.ClutchPedal:0.00}"); yield return Tap(Pad.South); float back = 0; for (float c = .58f; c > 0; c -= Time.deltaTime * .2f) { V.RY = -c; Steer(); Put(); back = Mathf.Min(back, Vector2.Dot(B.Pos - hp, Geo.Fwd(B.Heading))); yield return null; } V.RY = 0; Put(); L($"PAD hill rollback {-back * 100:0}cm");
+        yield return Drive(() => B.Pos.x < 21.5f, 12); PS("after hill"); yield return Stop(.6f); V.LT = 0; V.RY = 0; Put();
         // gear change task with the pad
-        R.StartPractice(10); yield return Fr(.3f); laneP = new Vector2(0, 91); laneH = W; V.Buttons = Pad.LB; Put(); yield return Fr(.5f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.South); V.Buttons = 0; V.RY = -1; Put(); yield return Creep(.2f);
-        yield return Drive(() => Fx < 97, 17); V.Buttons = Pad.LB; V.RT = 0; Put(); yield return Fr(.35f); yield return Tap(Pad.Up); V.Buttons = 0; V.RY = -.8f; Put(); for (float c = .8f; c > 0; c -= Time.deltaTime * 1.2f) { V.RY = -c; V.RT = .5f; Steer(); Put(); yield return null; } V.RY = 0; PS("third");
-        yield return Drive(() => Fx < 60, 23); V.RT = 0; V.RY = -1; V.LT = .4f; Put(); yield return Fr(.5f); yield return Tap(Pad.Down); V.LT = 0; Put(); yield return Creep(.1f); yield return Drive(() => B.Pos.x < 40, 12); PS("after gear task"); yield return Stop(.6f);
+        R.StartPractice(10); yield return Fr(.3f); laneP = new Vector2(0, -3); laneH = E; V.Buttons = Pad.LB; Put(); yield return Fr(.5f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.South); V.Buttons = 0; V.RY = -1; Put(); yield return Creep(.2f);
+        yield return Drive(() => Fx > 22, 17); V.Buttons = Pad.LB; V.RT = 0; Put(); yield return Fr(.35f); yield return Tap(Pad.Up); V.Buttons = 0; V.RY = -.8f; Put(); for (float c = .8f; c > 0; c -= Time.deltaTime * 1.2f) { V.RY = -c; V.RT = .5f; Steer(); Put(); yield return null; } V.RY = 0; PS("third");
+        yield return Drive(() => Fx > 59, 23); V.RT = 0; V.RY = -1; V.LT = .4f; Put(); yield return Fr(.5f); yield return Tap(Pad.Down); V.LT = 0; Put(); yield return Creep(.1f); yield return Drive(() => B.Pos.x > 68, 12); PS("after gear task"); yield return Stop(.6f);
         // emergency
         R.StartPractice(C.Tasks.Count); yield return Fr(.3f); var sp = B.Heading; laneP = B.Pos; laneH = sp; V.RY = 0; V.Buttons = Pad.LB; Put(); yield return Fr(.5f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.South); V.Buttons = 0; V.RY = -1; Put(); yield return Creep(.1f); yield return Drive(() => C.Emergency.SirenOn, 10); yield return Stop(.9f); yield return Tap(Pad.East); PS("emergency"); yield return Fr(5); yield return Tap(Pad.East); yield return Creep(.1f); yield return Fr(2); PS("emergency done");
 
@@ -167,13 +167,13 @@ public class SelfTest : MonoBehaviour
         V.LT = 0.8f; Put(); yield return Fr(.3f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.Up);
         L($"PAD shifted with brake: slot {B.GearName}");
         yield return Tap(Pad.Left); yield return Tap(Pad.South); // 좌깜빡이 + 사이드 해제
-        laneP = new Vector2(0, 3.0f); laneH = E;
+        laneP = new Vector2(46.75f, 0); laneH = N;
         V.LT = 0f; V.RT = 0f; Put(); yield return Fr(2.0f); L($"PAD auto creep speed {B.SpeedKmh:0.0}km/h");
-        yield return Drive(() => Fx > 28f, 12); if (B.LeftSignal) yield return Tap(Pad.Left);
-        yield return Drive(() => Fx > 40.3f, 6); yield return Stop(.5f); yield return Fr(1.0f); PS("C2Auto stop before hill");
-        yield return Drive(() => Fx > 61.5f, 13); yield return Stop(.6f); yield return Fr(3.5f);
+        yield return Drive(() => Fy > 19.5f, 12); if (B.LeftSignal) yield return Tap(Pad.Left);
+        yield return Drive(() => Fy > 30f, 6); yield return Stop(.5f); yield return Fr(1.0f); PS("C2Auto stop before hill");
+        yield return Drive(() => Fy > 41.5f, 13); yield return Stop(.6f); yield return Fr(3.5f);
         var ahp = B.Pos; V.LT = 0f; V.RT = 0.45f; Put(); float aback = 0f;
-        for (float t = 0; t < 3.0f; t += Time.deltaTime) { Steer(); Put(); aback = Mathf.Min(aback, B.Pos.x - ahp.x); yield return null; }
+        for (float t = 0; t < 3.0f; t += Time.deltaTime) { Steer(); Put(); aback = Mathf.Min(aback, Vector2.Dot(B.Pos - ahp, Geo.Fwd(B.Heading))); yield return null; }
         L($"PAD C2Auto hill rollback {-aback * 100:0}cm score {X.Score}");
         yield return Stop(.6f);
         Switch(LicenseKind.Class1Large);
@@ -307,54 +307,46 @@ public class SelfTest : MonoBehaviour
 
         // 2. 출발 -> 3. 경사로
         B.ForceDriveGear(2); B.LeftSignal = true;
-        Follow(0, 3.0f, E, () => Fx > 28.0f, 3.8f); B.LeftSignal = false;
-        Follow(0, 3.0f, E, () => Fx > 61.5f, 3.6f); Wait(3.5f); P("reg hill");
-        Follow(0, 3.0f, E, () => B.Pos.x > 98.0f, 4.4f);
+        Follow(46.75f, 0, N, () => Fy > 19.5f, 3.8f); B.LeftSignal = false;
+        Follow(46.75f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); P("reg hill");
+        Follow(46.75f, 0, N, () => B.Pos.y > 65.6f, 4.4f);
 
-        // 5. 교차로 ① 직진
-        Plan("reg SE", 109.5f, 14.0f, N, .5f, 1.5f);
-        Follow(109.5f, 0, N, () => B.Pos.y > 31.0f, 4.4f);
-        Plan("reg to I1", 96.0f, 41.8f, W, .5f, 1.5f);
-        Follow(0, 41.8f, W, () => Fx < 65.5f, 4.2f); Green(1);
-        Follow(0, 41.8f, W, () => B.Pos.x < 20.0f, 4.4f); P("reg after I1");
+        // 4. 교차로 ① 좌회전
+        Plan("reg bend", 45.9f, 74.6f, -.7f, .4f, .7f, 8); B.LeftSignal = true; Green(1); // 굽은 길 끝이 정지선이라 비스듬히 선다
+        Plan("reg I1 left", 30.85f, 68f, S, .4f, 1.5f); B.LeftSignal = false; P("reg after I1");
+        Follow(30.85f, 0, S, () => B.Pos.y < 48f, 3.8f);
 
-        // 6. 직각주차(T자)
-        Plan("reg W inner", 12.6f, 49.0f, N, .5f, 1.5f);
-        Follow(12.6f, 0, N, () => B.Pos.y > 60.0f, 4.4f);
-        Plan("reg N inner", 22.0f, 68.8f, E, .5f, 1.5f);
-        Follow(0, 68.8f, E, () => B.Pos.x > 26.5f, 3.8f);
-        Plan("reg T in", 34.0f, 51.8f, S, 1.1f, 3.0f, 18, .04f, 1.6f, true);
-        Plan("reg T rev", 39.75f, 55.40f, W, .45f, .10f, 4, .04f, 1.2f, true, .35f);
+        // 5. 직각주차(T자)
+        Plan("reg T in", 13.5f, 40.4f, W, 1.1f, 3.0f, 18, .04f, 1.6f, true);
+        Plan("reg T rev", 17.1f, 34.65f, N, .45f, .10f, 4, .04f, 1.2f, true, .35f);
         // 확인선 접촉 후 정지 및 주차브레이크 체결 -> 해제
         B.Speed = 0f; B.ParkingBrake = false; B.Simulate(DT); X.Tick(DT);
         B.ParkingBrake = true; Wait(0.6f);
         B.ParkingBrake = false; B.Simulate(DT); X.Tick(DT);
-        Plan("reg T out", 34.2f, 64.5f, N, 1.6f, 1.5f, 35, .04f, 1.4f, true, .4f); P("reg after T");
+        Plan("reg T out", 28.2f, 40.2f, E, 1.3f, .9f, 35, .04f, 1.4f, true, .4f); P("reg after T");
 
-        // 7. 교차로 ② 좌회전
-        Plan("reg from T", 45.0f, 68.8f, E, .5f, 1.5f, 10, .04f, 2.0f, true);
-        Plan("reg to I2", 54.2f, 60.0f, S, .4f, 1.2f);
-        Follow(54.2f, 0, S, () => Fy < 48.3f, 3.0f); B.LeftSignal = true; Green(0); Follow(54.2f, 0, S, () => Fy < 47.3f, 3.0f); // 깜빡이는 핸들을 되돌리면 꺼지므로 정지선까지는 똑바로
-        Plan("reg I2 left", 67.0f, 38.2f, E, .5f, 1.5f); B.LeftSignal = false; P("reg after I2");
+        // 6. 남쪽 길 → 서쪽 길 → 교차로 ② 좌회전
+        Plan("reg from T", 30.85f, 31f, S, .4f, 1.5f, 8, .04f, 2.0f, true);
+        Follow(30.85f, 0, S, () => B.Pos.y < 17f, 4.4f);
+        Plan("reg SE", 21f, 8.1f, W, .4f, 1.5f); Follow(0, 8.1f, W, () => B.Pos.x < 14f, 4.4f);
+        Plan("reg SW", 6.65f, 19f, N, .3f, 1.5f); Follow(6.65f, 0, N, () => B.Pos.y > 68f, 4.4f);
+        Plan("reg to I2", 15f, 78.25f, E, .35f, 1.5f); Follow(0, 78.25f, E, () => Fx > 25f, 3f); B.LeftSignal = true; Green(1);
+        Plan("reg I2 left", 34.35f, 87.8f, N, .3f, 1.5f); B.LeftSignal = false; P("reg after I2");
 
-        // 8. 가속코스 (40m: x = 82 -> 42)
-        Follow(0, 38.2f, E, () => B.Pos.x > 101.0f, 4.5f);
-        Plan("reg NE up", 111.2f, 49.0f, N, .5f, 1.5f);
-        Follow(111.2f, 0, N, () => B.Pos.y > 69.0f, 4.5f);
-        Plan("reg to Accel", 101.0f, 77.8f, W, .5f, 1.5f);
+        // 7. 윗길 → 가속코스 (40m: y = 74 -> 34)
+        Plan("reg top", 24f, 97.8f, W, .3f, 1.5f); Follow(0, 97.8f, W, () => B.Pos.x < 13.5f, 4.4f);
+        Plan("reg to Accel", 3.3f, 87f, S, .25f, 1.5f);
         B.ForceDriveGear(2);
-        Follow(0, 77.8f, W, () => Fx < 81.5f, 4.8f);
+        Follow(3.3f, 0, S, () => Fy < 73.5f, 4.8f);
         B.ForceDriveGear(3);
-        Follow(0, 77.8f, W, () => Fx < (B.Spec.AutoTransmission ? 41.5f : 45.0f), 6.6f);
+        Follow(3.3f, 0, S, () => Fy < (B.Spec.AutoTransmission ? 33.5f : 37.0f), 6.6f);
         B.ForceDriveGear(2);
-        Follow(0, 77.8f, W, () => B.Pos.x < 15.0f, 4.4f); P("reg after accel");
+        Follow(3.3f, 0, S, () => B.Pos.y < 15.5f, 4.4f); P("reg after accel");
 
-        // 9. 종료
-        Plan("reg NW down", 3.0f, 68.0f, S, .4f, 1.5f);
-        Follow(3.0f, 0, S, () => B.Pos.y < 28.5f, 4.5f);
-        Plan("reg to End", 13.0f, 20.0f, E, .5f, 1.5f);
+        // 8. 종료
+        Plan("reg to End", 13.5f, 4.4f, E, .25f, 1.5f);
         B.RightSignal = true;
-        Follow(0, 20.0f, E, () => X.Finished || Fx > 40.0f, 4.0f);
+        Follow(0, 4.4f, E, () => X.Finished || Fx > 25.0f, 4.0f);
         L($"EXAM RUN {runNo} finished={X.Finished} passed={X.Passed} score={X.Score} time={X.TimeUsed:0}/{X.TimeLimit:0} emergencies={emCount} state={R.St} reason={X.FailReason}");
         foreach (var e in X.Log) L($"   {e.Time:0.0} {e.Points} {e.Text}");
     }
@@ -386,7 +378,7 @@ public class SelfTest : MonoBehaviour
                     yield return null;
                 }
             }
-            yield return CourseLook("bus", new Vector3(70f, 118f, 46f), 48); R.GoMenu();
+            yield return CourseLook("bus", new Vector3(47.5f, 98f, 35f), 48); R.GoMenu();
             L($"QUICK before: connected {GamePad.Connected} active {GamePad.Active}");
             R.StartPractice(0); yield return null; yield return null; yield return Shot2("q_key");
             GamePad.Simulated = default(PadState); yield return null; yield return null; L($"QUICK plugged, untouched: connected {GamePad.Connected} active {GamePad.Active} msg {R.BusMsg}"); yield return Shot2("q_pad");
@@ -399,7 +391,15 @@ public class SelfTest : MonoBehaviour
                 Switch(lk); yield return Fr(.2f);
                 L($"QUICK switch {lk}: tasks {C.Tasks.Count} route {C.RouteLength:0}m auto {B.Spec.AutoTransmission} len {B.Spec.Length:0.00}m w {B.Spec.Width:0.00}m");
             }
-            Switch(LicenseKind.Class1Manual); yield return CourseLook("reg", new Vector3(58f, 102f, 41f), 48); R.GoMenu(); yield return Fr(.2f); yield return Shot2("q_menu_c1m");
+            Switch(LicenseKind.Class1Manual);
+            if (File.Exists(DriveLog.FilePath)) File.Delete(DriveLog.FilePath);
+            for (int k = 0; k < 4; k++)
+            {
+                R.StartPractice(1); yield return null; B.InputEnabled = false; B.ParkingBrake = k == 0; B.BrakePedal = k == 1 ? .5f : 0; B.Gear = k == 2 ? 3 : k == 3 ? 2 : 1; B.ClutchPedal = 0; yield return Fr(.6f);
+                L($"QUICK stall {k}: on {B.EngineOn} {R.BusMsg.Replace('\n', ' ')}"); string[] want = { "주차브레이크", "브레이크를 밟을", "3단은", "2단으로" }; if (B.EngineOn || !R.BusMsg.Contains(want[k])) L("[Err] stall reason"); if (k == 1) yield return Shot2("q_stall"); B.InputEnabled = true;
+            }
+            L($"QUICK stall log lines {File.ReadAllLines(DriveLog.FilePath).Length}");
+            yield return CourseLook("reg", new Vector3(26f, 118f, 51f), 48); R.GoMenu(); yield return Fr(.2f); yield return Shot2("q_menu_c1m");
             R.StartPractice(1); B.Headlight = true; yield return Fr(.2f); yield return Shot2("q_truck_cab");
             {
                 var cam = R.Rig.Main; R.Rig.enabled = false; var bt = B.transform;
@@ -436,7 +436,7 @@ public class SelfTest : MonoBehaviour
             L("DONE"); log.Close(); Application.Quit(); yield break;
         }
 
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-phonehold") >= 0) { PhoneDash.Start(); File.WriteAllText(dir + "/phone.txt", PhoneDash.Url); R.ShowPhone = true; yield return Shot2("phone_panel"); R.ShowPhone = false; var mc = R.Rig.Main; R.Rig.enabled = false; mc.transform.position = new Vector3(14f, 48f, 69f); mc.transform.rotation = Quaternion.Euler(90, 0, 0); mc.fieldOfView = 58; yield return Shot2("bus_corner_west"); mc.transform.position = new Vector3(127f, 48f, 69f); yield return Shot2("bus_corner_east"); R.Rig.enabled = true; float pt = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - pt < 900 && !File.Exists(dir + "/phone.stop")) yield return null; L("DONE"); log.Close(); Application.Quit(); yield break; }
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-phonehold") >= 0) { PhoneDash.Start(); File.WriteAllText(dir + "/phone.txt", PhoneDash.Url); R.ShowPhone = true; yield return Shot2("phone_panel"); R.ShowPhone = false; var mc = R.Rig.Main; R.Rig.enabled = false; mc.transform.position = new Vector3(16f, 48f, 56f); mc.transform.rotation = Quaternion.Euler(90, 0, 0); mc.fieldOfView = 58; yield return Shot2("bus_corner_west"); mc.transform.position = new Vector3(78f, 48f, 10f); yield return Shot2("bus_corner_east"); R.Rig.enabled = true; float pt = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - pt < 900 && !File.Exists(dir + "/phone.stop")) yield return null; L("DONE"); log.Close(); Application.Quit(); yield break; }
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-audio") >= 0) { yield return AudioTest(); L("DONE"); log.Close(); Application.Quit(); yield break; }
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-pad") >= 0) { yield return PadTest(); L("DONE"); log.Close(); Application.Quit(); yield break; }
 
@@ -459,25 +459,25 @@ public class SelfTest : MonoBehaviour
         {
             emCount = 0; Random.InitState(100 + run);
             L($"==== EXAM RUN {run + 1} (Class1Large)"); R.StartExam(); B.InputEnabled = false; B.Belt = true; B.EngineOn = true; B.EngineRadS = 68; B.AirBar = 8; B.Gear = 2; R.AwaitOrder = false; X.Begin(true, 0);
-            B.LeftSignal = true; Follow(0, 2.3f, E, () => Fx > 36); B.LeftSignal = false; Follow(0, 2.3f, E, () => Fx > 48.9f, 3); Wait(1); P("crosswalk");
-            Follow(0, 2.3f, E, () => Fx > 74, 3); Wait(3.5f); P("hill"); Follow(0, 2.3f, E, () => B.Pos.x > 122); P("after hill");
-            Plan("SE corner", 137, 17, N); Follow(137, 0, N, () => B.Pos.y > 24); Plan("to crank", 112, 38.65f, W);
-            Plan("crank in", 91.5f, 33, S + .0f, .9f, 2f, 25, .04f, 1.5f, true);
-            Plan("crank out", 79, 23.65f, W, .5f, 1.5f, 8, .04f, 1.5f, true); P("after crank"); Plan("to I1", 64.3f, 30.4f, N, .4f, .6f, 8); Green(0);
-            Follow(65, 0, N, () => B.Pos.y > 72); P("after I1"); Plan("to S road", 80, 84, E, .5f, 1.5f); Follow(0, 84, E, () => B.Pos.x > 88); Plan("S entry", 103.1f, 73, S, .5f, 1.5f, 10);
-            Plan("S mid", 116.6f, 65.5f, Mathf.PI / 4, .8f, 1.5f, 15, .04f, 1.5f);
-            Plan("S exit", 130.1f, 57, S, .8f, 1f, 20, .04f, 1.5f); Plan("from S", 118, 48.5f, W, .5f, 2); P("after S"); Follow(0, 48.5f, W, () => Fx < 71); Green(1); Follow(0, 48.5f, W, () => B.Pos.x < 22); P("after I2");
-            Plan("SW", 5.1f, 58, N, .4f, 1); Follow(5.1f, 0, N, () => B.Pos.y > 70); Plan("NW", 16, 87.7f, E, .4f, 2); Follow(0, 87.7f, E, () => B.Pos.x > 26);
-            Plan("T forward", 37.6f, 70, S, 1.2f, 8, 20, .04f, 1.5f, true); P("in T");
-            Plan("T reverse", 47.15f, 68.1f, W, .5f, .12f, 4, .04f, 1.2f, true);
-            Plan("T out", 38.5f, 81.5f, N, 2.5f, 1.5f, 40, .04f, 1.2f, true); P("after T"); Plan("from T", 50, 87.7f, E, .5f, 2, 5, .05f, 2, true); Plan("to I3", 61.4f, 74, S, .4f, 1); Follow(61.4f, 0, S, () => Fy < 55); B.LeftSignal = true; Green(0);
-            Plan("I3 left", 74, 45.3f, E, .4f, 1.5f); B.LeftSignal = false; P("after I3"); Follow(0, 45.3f, E, () => B.Pos.x > 119); Plan("to rail", 139.2f, 57, N, .3f, 1); Follow(139.2f, 0, N, () => Fy > 70f, 3); Wait(1); P("rail");
-            Follow(139.2f, 0, N, () => B.Pos.y > 73); Plan("to gear", 126, 91, W, .4f, 2); Follow(0, 91, W, () => Fx < 97.2f, 5); B.Gear = 3; Follow(0, 91, W, () => Fx < 75, 6.5f);
-            Follow(0, 91, W, () => Fx < 59, 6.5f); B.Gear = 2; Follow(0, 91, W, () => B.Pos.x < 46, 5); Follow(0, 91.2f, W, () => B.Pos.x < 22); P("after gear");
-            Plan("NW2", 1.8f, 76, S, .3f, 2); Follow(1.8f, 0, S, () => B.Pos.y < 66); Plan("SW2", 16, 45.3f, E, .4f, 2); Follow(0, 45.3f, E, () => Fx > 54); B.RightSignal = true; Green(1); P("I4");
-            Plan("I4 right", 60.6f, 36.5f, S, .35f, 2, 6); P("after I4"); B.RightSignal = false; Plan("to park", 53, 30.2f, W, .25f, 1.5f, 4); Plan("pass bay", 33.5f, 30.2f, W, .35f, 1);
-            Plan("park", 46.7f, 33.82f, W, .06f, 1.0f, 1.2f, .03f, 1f, true, .4f); Wait(1);
-            Plan("park out", 33, 30.2f, W, .6f, 1.5f, 8, .03f, 1f, true, .4f); P("after park"); B.RightSignal = true; Follow(0, 30.2f, W, () => X.Finished || Fx < 12);
+            B.LeftSignal = true; Follow(0, 73.35f, W, () => Fx < 77); B.LeftSignal = false; Follow(0, 73.35f, W, () => Fx < 69.4f, 3); Wait(1); P("crosswalk");
+            Follow(0, 73.35f, W, () => Fx < 50, 3); Wait(3.5f); P("hill"); Follow(0, 73.35f, W, () => B.Pos.x < 21.2f); P("after hill");
+            Plan("to W road", 12.6f, 60, S, .6f, 2); Plan("to crank", 19.5f, 46.2f, E, .5f, 1.5f, 6);
+            Plan("crank in", 32.4f, 51.85f, N, .9f, 2f, 25, .04f, 1.5f, true);
+            Plan("crank out", 43.2f, 61.0f, E, .6f, 1.2f, 12, .04f, 1.5f, true); P("after crank"); Plan("to I1", 52.6f, 52.5f, S, .5f, 1f, 8); Follow(52.5f, 0, S, () => Fy < 43, 3); Green(0);
+            Plan("I1 straight", 50.6f, 23, S, .3f, 1.5f); P("after I1"); Follow(50.6f, 0, S, () => B.Pos.y < 13); Plan("S entry", 38.9f, 12.6f, N, .5f, 1.5f, 10);
+            Plan("S mid", 25.4f, 20.1f, -2.3562f, .8f, 1.5f, 15, .04f, 1.5f);
+            Plan("S exit", 11.9f, 27.2f, N, .8f, 1f, 20, .04f, 1.5f); Plan("from S", 25, 33.2f, E, .7f, 2); P("after S"); Follow(0, 33f, E, () => Fx > 44.5f); Green(1); Follow(0, 33f, E, () => B.Pos.x > 49); P("in I2");
+            Plan("T forward", 63.4f, 17, S, 1.2f, 8, 20, .04f, 1.5f, true); P("in T");
+            Plan("T reverse", 72.95f, 15.1f, W, .5f, .12f, 4, .04f, 1.2f, true);
+            Plan("T out", 64.3f, 28.5f, N, 2.5f, 1.5f, 40, .04f, 1.2f, true); P("after T"); Plan("to E road", 79.2f, 19, S, .5f, 1.5f, 5, .05f, 2, true); Follow(79.2f, 0, S, () => B.Pos.y < 11);
+            Plan("SE", 70, 1f, W, .5f, 2); Plan("to S leg", 54.1f, 12.5f, N, .35f, 1.5f); Follow(54.1f, 0, N, () => Fy > 24); B.LeftSignal = true; Green(0);
+            Plan("I3 left", 40, 37.3f, W, .5f, 2); B.LeftSignal = false; P("after I3"); Follow(0, 37.3f, W, () => B.Pos.x < 13); Plan("to rail", 2.2f, 29, S, .5f, 1.5f, 6); Follow(2.1f, 0, S, () => Fy < 19.2f, 3); Wait(1); P("rail");
+            Follow(2.1f, 0, S, () => B.Pos.y < 7); Plan("to gear", 12, -3f, E, .5f, 2); Follow(0, -3f, E, () => Fx > 21.8f, 5); B.Gear = 3; Follow(0, -3f, E, () => Fx > 44, 6.5f);
+            Follow(0, -3f, E, () => Fx > 60, 6.5f); B.Gear = 2; Follow(0, -3f, E, () => B.Pos.x > 73, 5); P("after gear");
+            Plan("NE corner", 83, 9, N, .4f, 2); Follow(83, 0, N, () => B.Pos.y > 20); Plan("pass bay", 70.8f, 36.2f, W, .35f, 1);
+            Plan("park", 78.5f, 39.82f, W, .06f, 1.0f, 1.2f, .03f, 1f, true, .4f); Wait(1);
+            Plan("park out", 69.6f, 36.3f, W, .25f, .5f, 6, .05f, 1f, true, .4f); P("after park"); Follow(0, 36.2f, W, () => Fx < 61.9f, 2); B.RightSignal = true; Green(1); P("I4");
+            Plan("I4 right", 56.6f, 43.8f, N, .45f, 1.2f, 8); P("after I4"); B.RightSignal = false; Plan("to end", 66, 49.2f, E, .5f, 2); B.RightSignal = true; Follow(0, 49.2f, E, () => X.Finished || Fx > 86);
             L($"EXAM RUN {run + 1} finished={X.Finished} passed={X.Passed} score={X.Score} time={X.TimeUsed:0}/{X.TimeLimit:0} emergencies={emCount} state={R.St} reason={X.FailReason}"); foreach (var e in X.Log) L($"   {e.Time:0.0} {e.Points} {e.Text}");
         }
 
@@ -491,56 +491,56 @@ public class SelfTest : MonoBehaviour
         // ---- negative & curb/structure collision checks ----
         Switch(LicenseKind.Class1Large);
         void Neg(string n, int task, System.Action a) { R.StartPractice(task); B.InputEnabled = false; B.ForceDriveGear(2); a(); string s = n + ": score " + X.Score; foreach (var e in X.Log) s += " | " + e.Points + " " + e.Text; L("NEG " + s); }
-        Neg("cross centre line DQ", 5, () => { B.Pos = new Vector2(112f, 48.5f); B.Heading = W; for (int i = 0; i < 300; i++) Step(-.25f, 2f); });
-        Neg("touch centre line ok", 5, () => { B.Pos = new Vector2(112f, 46.9f + .08f + B.Spec.FrontTrack / 2); B.Heading = W; for (int i = 0; i < 100; i++) Step(0, 2f); });
-        Neg("no belt", 0, () => { B.Belt = false; B.LeftSignal = true; Follow(0, 2.3f, E, () => Fx > 33); });
-        Neg("no left signal", 0, () => Follow(0, 2.3f, E, () => Fx > 33));
-        Neg("crosswalk no stop", 1, () => Follow(0, 2.3f, E, () => Fx > 56));
-        Neg("crosswalk early stop", 1, () => { Follow(0, 2.3f, E, () => Fx > 46); Wait(1); Follow(0, 2.3f, E, () => Fx > 56); });
-        Neg("hill no stop", 2, () => Follow(0, 2.3f, E, () => Fx > 90));
-        Neg("crank straight", 3, () => Follow(0, 38.65f, W, () => Fx < 84));
-        Neg("red light I1", 4, () => { while (C.Signal.State(0) != Signal.Red) Wait(.1f); Follow(64.3f, 0, N, () => Fy > 41); });
-        Neg("I3 left without signal", 8, () => { Green(0); Follow(61.4f, 0, S, () => Fy < 52); });
-        Neg("I4 right on red after stop, with signal", 11, () => { Follow(0, 45.3f, E, () => Fx > 54); while (C.Signal.State(1) != Signal.Red) Wait(.1f); Wait(1); B.RightSignal = true; Follow(0, 45.3f, E, () => Fx > 56); });
-        Neg("T skipped", 7, () => { Follow(0, 87.7f, E, () => B.Pos.x > 26); Plan("T in", 37.6f, 74, S, 1f, 1.5f, 12, .04f, 1.5f, true); B.Gear = -1; Follow(37.6f, 0, S, () => Fy < 62); for (int i = 0; i < 900; i++) Step(0, -2); });
-        Neg("gear no shift", 10, () => Follow(0, 91, W, () => Fx < 50, 5));
-        Neg("emergency ignored", C.Tasks.Count, () => { bool seen = false; while (Fx > 10) { B.ClutchPedal = 1; B.Speed = 3; B.ParkingBrake = false; B.SteerWheelDeg = 0; B.Simulate(DT); X.Tick(DT); seen |= C.Emergency.SirenOn; } L("  siren seen " + seen); });
-        Neg("over 20kmh", 1, () => Follow(0, 2.3f, E, () => Fx > 46, 7));
-        Neg("end no signal", 13, () => Follow(0, 30.2f, W, () => Fx < 12));
+        Neg("cross centre line DQ", 5, () => { B.Pos = new Vector2(42f, 37.4f); B.Heading = W; for (int i = 0; i < 300; i++) Step(-.25f, 2f); });
+        Neg("touch centre line ok", 5, () => { B.Pos = new Vector2(42f, 35.2f + .08f + B.Spec.FrontTrack / 2); B.Heading = W; for (int i = 0; i < 100; i++) Step(0, 2f); });
+        Neg("no belt", 0, () => { B.Belt = false; B.LeftSignal = true; Follow(0, 73.35f, W, () => Fx < 79); });
+        Neg("no left signal", 0, () => Follow(0, 73.35f, W, () => Fx < 79));
+        Neg("crosswalk no stop", 1, () => Follow(0, 73.35f, W, () => Fx < 62));
+        Neg("crosswalk early stop", 1, () => { Follow(0, 73.35f, W, () => Fx < 72); Wait(1); Follow(0, 73.35f, W, () => Fx < 62); });
+        Neg("hill no stop", 2, () => Follow(0, 73.35f, W, () => Fx < 40));
+        Neg("crank straight", 3, () => { B.Pos = new Vector2(16f, 46.2f); B.Heading = E; Follow(0, 46.2f, E, () => Fx > 40); });
+        Neg("red light I1", 4, () => { while (C.Signal.State(0) != Signal.Red) Wait(.1f); Follow(52.5f, 0, S, () => Fy < 38); });
+        Neg("I3 left without signal", 8, () => { Green(0); Follow(54.1f, 0, N, () => Fy > 27); });
+        Neg("I4 right on red after stop, with signal", 12, () => { Follow(0, 36.2f, W, () => Fx < 62.2f); while (C.Signal.State(1) != Signal.Red) Wait(.1f); Wait(1); B.RightSignal = true; Follow(0, 36.2f, W, () => Fx < 60.5f); });
+        Neg("T skipped", 7, () => { Plan("T in", 63.4f, 19, S, 1f, 1.5f, 12, .04f, 1.5f, true); B.Gear = -1; for (int i = 0; i < 900; i++) Step(0, -2); });
+        Neg("gear no shift", 10, () => Follow(0, -3, E, () => Fx > 68, 5));
+        Neg("emergency ignored", C.Tasks.Count, () => { bool seen = false; while (Fx > 14) { B.ClutchPedal = 1; B.Speed = 3; B.ParkingBrake = false; B.SteerWheelDeg = 0; B.Simulate(DT); X.Tick(DT); seen |= C.Emergency.SirenOn; } L("  siren seen " + seen); });
+        Neg("over 20kmh", 1, () => Follow(0, 73.35f, W, () => Fx < 72, 7));
+        Neg("end no signal", 13, () => Follow(0, 49.2f, E, () => Fx > 85));
         Neg("kerb climb", 4, () => { for (int i = 0; i < 900; i++) Step(.5f, 2.2f); L($"  kerb climb roll={B.Roll * 57.3f:0.0}deg onCurb={B.AnyWheelOnCurb}"); });
-        Neg("curb low-speed block", 0, () => { B.Pos = new Vector2(30f, 1.6f); B.Heading = E + 0.22f; B.Throttle = 0f; float minY = 99f; for (int i = 0; i < 600; i++) { Step(0f, 0.7f); for (int w = 0; w < 4; w++) minY = Mathf.Min(minY, B.WheelPos(w).y); } L($"  curb low-speed pos={B.Pos} minWheelY={minY:0.00} (edge y=0) onCurb={B.AnyWheelOnCurb}"); });
-        Neg("structure crash booth", 0, () => { B.Pos = new Vector2(18f, 13f); B.Heading = E; for (int i = 0; i < 600; i++) Step(0f, 2.5f); L($"  booth stop x={Fx:0.00} (booth wall ~28.25)"); });
+        Neg("curb low-speed block", 0, () => { B.Pos = new Vector2(30f, -3.4f); B.Heading = E + 0.22f; B.Throttle = 0f; float minY = 99f; for (int i = 0; i < 600; i++) { Step(0f, 0.7f); for (int w = 0; w < 4; w++) minY = Mathf.Min(minY, B.WheelPos(w).y); } L($"  curb low-speed pos={B.Pos} minWheelY={minY:0.00} (edge y=-5) onCurb={B.AnyWheelOnCurb}"); });
+        Neg("structure crash barrier", 0, () => { B.Pos = new Vector2(8.6f, 55f); B.Heading = S; for (int i = 0; i < 600; i++) Step(0f, 2.5f); L($"  barrier stop y={Fy:0.00} (barrier 41.7)"); });
 
         // 1·2종 보통 감점·실격 시험
         Switch(LicenseKind.Class2Auto);
         Neg("reg device timeout", 0, () => { Wait(50f); });
-        Neg("reg over 20kmh (-3)", 2, () => Follow(0, 3.0f, E, () => Fx > 54.5f, 6.8f));
+        Neg("reg over 20kmh (-3)", 2, () => Follow(46.75f, 0, N, () => Fy > 35.5f, 6.8f));
         Neg("reg curb touch DQ", 1, () => { for (int i = 0; i < 600; i++) Step(0.45f, 1.5f); });
-        Neg("reg accel slow (-10)", 6, () => Follow(0, 77.8f, W, () => Fx < 36f, 4.2f));
+        Neg("reg accel slow (-10)", 6, () => Follow(3.3f, 0, S, () => Fy < 29f, 4.2f));
         Neg("reg T no handbrake (-10)", 4, () =>
         {
-            Follow(0, 68.8f, E, () => B.Pos.x > 26.5f, 3.8f);
-            Plan("neg T in", 34.0f, 51.8f, S, 1.1f, 3.0f, 18, .04f, 1.6f, true);
-            Plan("neg T rev", 39.75f, 55.40f, W, .45f, .10f, 4, .04f, 1.2f, true, .35f);
+            Follow(30.85f, 0, S, () => B.Pos.y < 48f, 3.8f);
+            Plan("neg T in", 13.5f, 40.4f, W, 1.1f, 3.0f, 18, .04f, 1.6f, true);
+            Plan("neg T rev", 17.1f, 34.65f, N, .45f, .10f, 4, .04f, 1.2f, true, .35f);
             // 주차브레이크 체결 없이 바로 탈출
-            Plan("neg T out", 34.2f, 64.5f, N, 1.6f, 1.5f, 35, .04f, 1.4f, true, .4f);
+            Plan("neg T out", 28.2f, 40.2f, E, 1.3f, .9f, 35, .04f, 1.4f, true, .4f);
         });
-        Neg("reg centre line (-15)", 3, () => { Follow(0, 40.6f, W, () => Fx < 68f, 4f); });
-        Neg("reg lane line at start (-15)", 1, () => { B.LeftSignal = true; Follow(0, 4.2f, E, () => Fx > 34f, 4f); });
-        Neg("reg edge line (-15)", 3, () => { Follow(0, 44.2f, W, () => Fx < 68f, 4f); });
-        Neg("reg red light DQ", 3, () => { while (C.Signal.State(1) != Signal.Red) Wait(.1f); Follow(0, 41.8f, W, () => Fx < 62f, 4f); });
-        Neg("reg fresh yellow ok", 3, () => { Follow(0, 41.8f, W, () => Fx < 64.2f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 41.8f, W, () => B.Pos.x < 46f, 4f); });
-        Neg("reg stop past line on yellow DQ", 3, () => { Follow(0, 41.8f, W, () => Fx < 64.2f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 41.8f, W, () => Fx < 62.8f, 4f); Wait(1f); });
-        Neg("reg intersection 35s stop: -5 only", 3, () => { Follow(0, 41.8f, W, () => Fx < 65f, 4f); Green(1); Follow(0, 41.8f, W, () => Fx < 57f, 4f); Wait(35f); });
-        Neg("reg hill roll 60cm (-10)", 2, () => { Follow(0, 3.0f, E, () => Fx > 61.5f, 3.6f); Wait(3.5f); float x0 = Fx; while (x0 - Fx < .6f) Step(0, -1f); Follow(0, 3.0f, E, () => Fx > 70f, 3.6f); });
-        Neg("reg hill roll 1.1m DQ", 2, () => { Follow(0, 3.0f, E, () => Fx > 61.5f, 3.6f); Wait(3.5f); float x0 = Fx; while (x0 - Fx < 1.1f) Step(0, -1f); });
-        Neg("reg start after 25s: no deduction", 1, () => { Wait(25f); B.LeftSignal = true; Follow(0, 3.0f, E, () => Fx > 29f, 4f); B.LeftSignal = false; Follow(0, 3.0f, E, () => B.Pos.x > 34f, 4f); });
-        Neg("reg auto accel kept to the end: ok", 6, () => { Follow(0, 77.8f, W, () => Fx < 84f, 4.5f); Follow(0, 77.8f, W, () => Fx < 41f, 6.4f); });
-        Neg("reg auto accel dropped early (-10)", 6, () => { Follow(0, 77.8f, W, () => Fx < 84f, 4.5f); Follow(0, 77.8f, W, () => Fx < 55f, 6.4f); Follow(0, 77.8f, W, () => Fx < 40f, 4.5f); });
+        Neg("reg centre line (-15)", 5, () => { Follow(0, 79.5f, E, () => Fx > 24f, 4f); });
+        Neg("reg lane line at start (-15)", 1, () => { B.LeftSignal = true; Follow(48.1f, 0, N, () => Fy > 26f, 4f); });
+        Neg("reg edge line (-15)", 5, () => { Follow(0, 77.62f, E, () => Fx > 24f, 4f); });
+        Neg("reg red light DQ", 5, () => { while (C.Signal.State(1) != Signal.Red) Wait(.1f); Follow(0, 78.25f, E, () => Fx > 27f, 4f); });
+        Neg("reg fresh yellow ok", 5, () => { B.LeftSignal = true; Green(1); Follow(0, 78.25f, E, () => Fx > 24.7f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 78.25f, E, () => B.Pos.x > 34f, 4f); });
+        Neg("reg stop past line on yellow DQ", 5, () => { B.LeftSignal = true; Green(1); Follow(0, 78.25f, E, () => Fx > 24.7f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 78.25f, E, () => Fx > 26.1f, 4f); Wait(1f); });
+        Neg("reg intersection 35s stop: -5 only", 5, () => { B.LeftSignal = true; Follow(0, 78.25f, E, () => Fx > 24f, 4f); Green(1); Follow(0, 78.25f, E, () => Fx > 32f, 4f); Wait(35f); });
+        Neg("reg hill roll 60cm (-10)", 2, () => { Follow(46.75f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); float x0 = Fy; while (x0 - Fy < .6f) Step(0, -1f); Follow(46.75f, 0, N, () => Fy > 50f, 3.6f); });
+        Neg("reg hill roll 1.1m DQ", 2, () => { Follow(46.75f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); float x0 = Fy; while (x0 - Fy < 1.1f) Step(0, -1f); });
+        Neg("reg start after 25s: no deduction", 1, () => { Wait(25f); B.LeftSignal = true; Follow(46.75f, 0, N, () => Fy > 20.5f, 4f); B.LeftSignal = false; Follow(46.75f, 0, N, () => B.Pos.y > 25f, 4f); });
+        Neg("reg auto accel kept to the end: ok", 6, () => { Follow(3.3f, 0, S, () => Fy < 76f, 4.5f); Follow(3.3f, 0, S, () => Fy < 33f, 6.4f); });
+        Neg("reg auto accel dropped early (-10)", 6, () => { Follow(3.3f, 0, S, () => Fy < 76f, 4.5f); Follow(3.3f, 0, S, () => Fy < 47f, 6.4f); Follow(3.3f, 0, S, () => Fy < 32f, 4.5f); });
         Switch(LicenseKind.Class1Manual);
-        Neg("reg manual accel 1-2-1: ok", 6, () => { B.ForceDriveGear(1); Follow(0, 77.8f, W, () => Fx < 81f, 4.5f); B.ForceDriveGear(2); Follow(0, 77.8f, W, () => Fx < 46f, 6.4f); B.ForceDriveGear(1); Follow(0, 77.8f, W, () => Fx < 40f, 4.5f); });
-        Neg("reg manual accel no shift DQ", 6, () => { B.ForceDriveGear(2); Follow(0, 77.8f, W, () => Fx < 40f, 6.4f); });
-        Neg("reg manual accel no downshift DQ", 6, () => { B.ForceDriveGear(2); Follow(0, 77.8f, W, () => Fx < 81f, 4.5f); B.ForceDriveGear(3); Follow(0, 77.8f, W, () => Fx < 40f, 6.4f); });
+        Neg("reg manual accel 1-2-1: ok", 6, () => { B.ForceDriveGear(1); Follow(3.3f, 0, S, () => Fy < 73f, 4.5f); B.ForceDriveGear(2); Follow(3.3f, 0, S, () => Fy < 38f, 6.4f); B.ForceDriveGear(1); Follow(3.3f, 0, S, () => Fy < 32f, 4.5f); });
+        Neg("reg manual accel no shift DQ", 6, () => { B.ForceDriveGear(2); Follow(3.3f, 0, S, () => Fy < 32f, 6.4f); });
+        Neg("reg manual accel no downshift DQ", 6, () => { B.ForceDriveGear(2); Follow(3.3f, 0, S, () => Fy < 73f, 4.5f); B.ForceDriveGear(3); Follow(3.3f, 0, S, () => Fy < 32f, 6.4f); });
 
         L("DONE"); log.Close(); Application.Quit();
     }

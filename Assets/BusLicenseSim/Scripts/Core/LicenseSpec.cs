@@ -67,10 +67,10 @@ namespace BusSim
         public static string Subtitle(LicenseKind k)
         {
             if (k == LicenseKind.Class1Large)
-                return "포항운전면허시험장 코스도의 배치와 순서 · 도로교통법 시행규칙 [별표 23·24] 규격과 채점기준\n100점 만점에 80점 이상 합격 · 수동변속 대형버스";
+                return "용인운전면허시험장의 배치와 순서 · 도로교통법 시행규칙 [별표 23·24] 규격과 채점기준\n100점 만점에 80점 이상 합격 · 수동변속 대형버스";
             string veh = StyleOf(k) == VehicleStyle.Truck ? "1톤 화물자동차" : "일반형 승용자동차";
             string tr = IsAuto(k) ? "자동변속기 (P-R-N-D)" : "수동변속기 (5단)";
-            return "도로교통법 시행규칙 제70조·[별표 23·24] 1·2종 보통 규격 (운전장치 조작 · 경사로 · 교차로 · 직각주차 · 가속)\n100점 만점에 80점 이상 합격 · " + tr + " " + veh;
+            return "용인운전면허시험장의 배치와 순서 · 도로교통법 시행규칙 [별표 23·24] 규격 (운전장치 조작 · 경사로 · 교차로 · 직각주차 · 가속)\n100점 만점에 80점 이상 합격 · " + tr + " " + veh;
         }
 
         public static int CarNumber(LicenseKind k)

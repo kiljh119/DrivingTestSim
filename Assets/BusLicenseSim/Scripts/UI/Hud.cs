@@ -428,7 +428,7 @@ namespace BusSim
             }
             if (r.BusMsgT > 0f)
             {
-                var mr = new Rect(W * 0.5f - 330, RefH - 196, 660, 34);
+                bool two = r.BusMsg.IndexOf('\n') >= 0; var mr = new Rect(W * 0.5f - 330, RefH - (two ? 222 : 196), 660, two ? 60 : 34);
                 GUI.DrawTexture(mr, tPanel);
                 GUI.Label(mr, r.BusMsg, center);
             }

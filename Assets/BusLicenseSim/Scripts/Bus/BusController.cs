@@ -169,7 +169,7 @@ namespace BusSim
             ExhaustBrake = false; ClutchHold = false;
             BumpY = bumpVel = 0f; curbSfxCd = crashSfxCd = 0f;
             for (int i = 0; i < 4; i++) onCurb[i] = Course != null && !Course.OnRoad(WheelPos(i), 0f);
-            steerPeak = 0f; overRev = false;
+            steerPeak = 0f; overRev = false; DriveLog.Clear();
             ApplyTransform();
         }
 
@@ -399,7 +399,7 @@ namespace BusSim
 
         void ToggleIgnition()
         {
-            if (EngineOn) { EngineOn = false; Msg("시동 끔"); return; }
+            if (EngineOn) { DriveLog.Write(this, "시동 버튼을 눌러서 끔"); EngineOn = false; Msg("시동 버튼을 눌러 시동을 껐습니다"); return; }
             if (Spec.AutoTransmission)
             {
                 if (AutoSlot != 0 && AutoSlot != 2) { Msg("변속 레버를 P 또는 N에 두고 시동하세요"); return; }
@@ -716,11 +716,13 @@ namespace BusSim
             if (!s.AutoTransmission && EngineOn && Rpm < s.StallRpm)
             {
                 EngineOn = false;
-                Msg("시동 꺼짐! 클러치를 밟고 N에서 다시 시동(" + (GamePad.Active ? GamePad.West : "I") + ")");
+                string why = DriveLog.StallReason(this); DriveLog.Write(this, "시동 꺼짐: " + why);
+                Msg("시동 꺼짐: " + why + "\n클러치 밟고 N에서 다시 시동(" + (GamePad.Active ? GamePad.West : "I") + ")");
                 if (Sfx != null) Sfx.Stall();
                 Haptics.Kick(1f, 0.5f, 0.55f);
                 if (OnStall != null) OnStall();
             }
+            DriveLog.Sample(this, dt);
             if (Rpm >= 4000f && !overRev) { overRev = true; if (OnOverRev != null) OnOverRev(); }
             if (Rpm < 3500f) overRev = false;
 

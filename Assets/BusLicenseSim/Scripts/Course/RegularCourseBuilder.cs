@@ -5,17 +5,18 @@ namespace BusSim
 {
     /// <summary>
     /// 1종 보통·2종 보통(수동/자동) 전용 장내기능시험장 생성기.
-    /// 도로교통법 시행규칙 [별표 23]·[별표 24] 기준:
-    ///   총 연장 300m 이상(약 627m), 정지상태 운전장치 조작 → 출발 → 경사로(높이 1.35m, 11%/8%, 정상 4m)
-    ///   → 교차로(직진) → 직각주차(T자: 노폭 3.5m, 차고폭 3.0m, 차고길이 5.0m, 출입구 5.6m, 반경 1.0m, 확인선 1.0m)
-    ///   → 교차로(좌회전) → 가속코스(40m, 최저/최고 20 표지) → 종료, 돌발 1회.
+    /// 배치·순서: 용인운전면허시험장 1·2종 보통 코스(위성사진에서 잰 위치, 코스 안내 영상의 순서).
+    ///   운전장치 조작 → 출발 → 경사로 → 교차로(좌회전) → 직각주차(T자) → 교차로(좌회전) → 윗길 → 가속 → 종료, 돌발 1회
+    /// 과제 치수: 도로교통법 시행규칙 [별표 23]·[별표 24]
+    ///   총 연장 300m 이상, 경사로(높이 1.1m, 11.5%/8.2%, 정상 4m — 실제 구획선 간격에 맞춤),
+    ///   직각주차(노폭 3.5m, 차고폭 3.0m, 차고길이 5.0m, 반경 1.0m, 확인선 1.0m), 가속 40m.
     /// </summary>
     public partial class CourseBuilder
     {
         CourseData RunRegular(Transform parent, LicenseKind license)
         {
-            SiteW = 116f;
-            SiteH = 82f;
+            SiteW = 51f;
+            SiteH = 99.7f;
             bool auto = LicenseSpec.IsAuto(license);
 
             C = new CourseData { License = license };
@@ -34,7 +35,7 @@ namespace BusSim
             black = new MeshKit.Batch(MeshKit.Lit(new Color(0.10f, 0.10f, 0.10f), 0.1f));
 
             PaintBatches();
-            var outer = Round(new[] { V(0, 0), V(SiteW, 0), V(SiteW, SiteH), V(0, SiteH) }, 7, 8, 8, 7);
+            var outer = Round(new[] { V(1.5f, 2.9f), V(51f, 2.9f), V(51f, 83.4f), V(36.2f, 83.4f), V(36.2f, 99.7f), V(1.5f, 99.7f) }, 6, 2, 8, 1.5f, 7.5f, 7);
             C.Pavement = new Area(outer);
             MeshKit.AddPolygon(asphalt, outer, Flat, 0f);
             Curb(outer, false);
@@ -52,31 +53,23 @@ namespace BusSim
             RegBuildIslands();
             RegRoadMarkings();
             RegIntersectionFurniture();
-            Surroundings();
+            YonginRegular();
 
             asphalt.Build("Asphalt", root); concrete.Build("ConcretePads", root); hillTop.Build("Hill", root);
             grass.Build("Islands", root); curb.Build("Curbs", root);
             yellow.Build("YellowLines", root); white.Build("WhiteLines", root);
             confirm.Build("ConfirmLines", root); black.Build("BlackHatch", root); BuildPaint();
-            Leg(0, new float[] { 0, 7, 6, 6, 5, 4, 0 }, new List<Vector2> { V(16.5f, 3), V(109.5f, 3), V(109.5f, 41.8f), V(12.6f, 41.8f), V(12.6f, 68.8f), V(34, 68.8f), V(34, 50.5f) });
-            Leg(IndexOf<RegularTParkTask>() + 1, new float[] { 0, 4, 4, 4, 6, 6, 6, 6, 0 }, new List<Vector2> { V(34, 58), V(34, 68.8f), V(54.2f, 68.8f), V(54.2f, 38.2f), V(111.2f, 38.2f), V(111.2f, 77.8f), V(3, 77.8f), V(3, 20), V(40, 20) });
-
-            C.RouteLength = Length(
-                V(16.5f, 3.0f), V(106f, 3.0f), V(109.5f, 10f), V(109.5f, 35f), V(102f, 41.8f),
-                V(15f, 41.8f), V(12.6f, 46f), V(12.6f, 65f), V(16f, 68.8f), V(34f, 68.8f))
-                + 28f
-                + Length(
-                V(34f, 68.8f), V(50f, 68.8f), V(54.2f, 64f), V(54.2f, 41f), V(58f, 38.2f),
-                V(105f, 38.2f), V(111.2f, 44f), V(111.2f, 73f), V(105f, 77.8f), V(8f, 77.8f),
-                V(3.0f, 72f), V(3.0f, 24f), V(8f, 20.0f), V(39f, 20.0f));
+            Leg(0, new float[] { 0, 6.5f, 6.5f, 3, 0 }, new List<Vector2> { V(46.75f, 8f), V(46.75f, 78.3f), V(30.85f, 78.3f), V(30.85f, 40.4f), V(14f, 40.4f) });
+            Leg(IndexOf<RegularTParkTask>() + 1, new float[] { 0, 3, 4.5f, 4, 4, 6.5f, 5, 5.5f, 4, 0 }, new List<Vector2> { V(16f, 40.4f), V(30.85f, 40.4f), V(30.85f, 8.1f), V(6.65f, 8.1f), V(6.65f, 78.25f), V(34.35f, 78.25f), V(34.35f, 97.8f), V(3.3f, 97.8f), V(3.3f, 4.4f), V(25f, 4.4f) });
+            foreach (var l in C.Legs) C.RouteLength += l.Length;
             C.Center = new Vector3(SiteW * 0.5f, 0f, SiteH * 0.5f);
-            C.Extent = SiteW;
+            C.Extent = SiteH;
             return C;
         }
 
         void RegDeviceAndStart(bool auto)
         {
-            Pose startSpawn = SpawnAt(16.5f, 3.0f, E);
+            Pose startSpawn = SpawnAt(46.75f, 9.6f, N);
             C.StartPose = startSpawn;
 
             // 1. 정지상태 운전장치 조작 (별표 24: 기어변속·전조등·방향지시등·와이퍼 중 무작위 2개, 연습은 4개 전체)
@@ -87,18 +80,18 @@ namespace BusSim
                        "· 전조등(L) 켜기 → 상향등(K) → 전조등(L) 끄기   · 좌/우 깜빡이(Q/E) 켰다 끄기   · 와이퍼(J) 켰다 끄기\n" +
                        (auto ? "· 기어변속: 브레이크(S) 밟고 D(1) 또는 R 넣었다가 P(Z) 복귀"
                              : "· 기어변속: 클러치(Shift) 밟고 1~2단 넣었다가 중립(N) 복귀"),
-                F = new Frame(V(16.5f, 3.0f), E),
+                F = new Frame(V(46.75f, 9.6f), N),
                 AutoBegin = true,
                 ActiveAtSpawn = true,
                 Spawn = startSpawn
             });
 
             // 2. 출발
-            var f = new Frame(V(22.5f, 3.0f), E);
-            MeshKit.AddRect(white, f, -4.8f, 1.8f, 0f, 0.5f, Hf, 0.012f);
-            Paint(f, 0f, 2.4f, "출발", 1.1f); Paint(f, -3.3f, 2.4f, "출발", 1.1f);
-            Arrow(new Frame(f.W(0f, 8f), f.H), 0); Arrow(new Frame(f.W(-3.3f, 8f), f.H), 0);
-            Sign(f, 2.3f, 4.5f, "max20", null, 0.8f);
+            var f = new Frame(V(46.75f, 14.5f), N);
+            MeshKit.AddRect(white, f, -1.8f, 3.9f, 0f, 0.5f, Hf, 0.012f);
+            Crosswalk(new Frame(V(47.8f, 16.4f), N), 2.8f, 2.2f);
+            foreach (float x in new[] { 0f, 3.1f }) { Paint(f, x, 7.4f, "출발", 1.0f); Arrow(new Frame(f.W(x, 12.4f), f.H), 0); }
+            Sign(f, 5.0f, 4.5f, "max20", null, 0.8f);
             C.Tasks.Add(new StartTask
             {
                 Name = "출발",
@@ -106,33 +99,33 @@ namespace BusSim
                     ? "① 브레이크(S) 밟고 시동(I) ② 안전벨트(B) ③ D단(1) 변속 ④ 좌측 깜빡이(Q)\n⑤ 주차브레이크 해제(P) ⑥ 브레이크를 떼고 부드럽게 출발 ⑦ 차로 진입 후 깜빡이 끄기"
                     : "① 클러치(Shift) 밟고 시동(I) ② 안전벨트(B) ③ 1단(1) 변속 ④ 좌측 깜빡이(Q)\n⑤ 주차브레이크 해제(P) ⑥ 반클러치로 부드럽게 출발 ⑦ 차로 진입 후 깜빡이 끄기",
                 F = f, AutoBegin = true, EndByRear = false,
-                End = new Gate(f, 8.5f, -5.0f, 2.0f),
-                Spawn = SpawnAt(17.5f, 3.0f, E)
+                End = new Gate(f, 8.5f, -2f, 5f),
+                Spawn = startSpawn
             });
         }
 
         void RegHill(bool auto)
         {
-            var f = new Frame(V(50.0f, 3.0f), E);
-            // 별표 23: 높이 1m 이상(1.35m), 오르막 10~12.5%(11%), 정상부 4m, 내리막 6.5~9%(8%)
-            float height = 1.35f, up = height / 0.11f, top = 4f, down = height / 0.08f, approach = 5f;
-            var hill = new HillRegion { F = new Frame(f.W(0f, approach), f.H), XMin = -4.8f, XMax = 1.8f, Up = up, Top = top, Down = down, Height = height };
+            var f = new Frame(V(46.75f, 31.5f), N);
+            // 별표 23: 높이 1m 이상(1.1m), 오르막 10~12.5%(11.5%), 정상부 4m, 내리막 6.5~9%(8.2%). 실제 콘크리트 구간 y = 36.5 ~ 63.5
+            float height = 1.1f, up = height / 0.115f, top = 4f, down = height / 0.082f, approach = 5f;
+            var hill = new HillRegion { F = new Frame(f.W(0f, approach), f.H), XMin = -2.1f, XMax = 4.2f, Up = up, Top = top, Down = down, Height = height };
             C.Hills.Add(hill);
             var L = new List<Vector2>(); var R = new List<Vector2>();
             float len = up + top + down;
-            for (int i = 0; i <= 70; i++) { float y = len * i / 70f; L.Add(hill.F.W(-4.8f, y)); R.Add(hill.F.W(1.8f, y)); }
+            for (int i = 0; i <= 70; i++) { float y = len * i / 70f; L.Add(hill.F.W(-2.1f, y)); R.Add(hill.F.W(4.2f, y)); }
             MeshKit.AddStrip(hillTop, L, R, Hf, 0.006f, true);
             foreach (float y in new[] { 0.8f, up - 1f })
-                for (int k = 0; k < 2; k++) MeshKit.AddRect(white, hill.F, -4.5f + k * 3.2f, -1.7f + k * 3.2f, y, y + 0.3f, Hf, 0.02f);
-            MeshKit.AddLine(white, new List<Vector2> { hill.F.W(-1.5f, 0f), hill.F.W(-1.5f, len) }, LineW, Hf, 0.02f);
-            C.Lines.Add(new LineFeature(new List<Vector2> { hill.F.W(-1.5f, 0f), hill.F.W(-1.5f, len) }, LineW, LineKind.Center, "차선"));
+                for (int k = 0; k < 2; k++) MeshKit.AddRect(white, hill.F, -1.7f + k * 3.4f, 1.5f + k * 2.4f, y, y + 0.3f, Hf, 0.02f);
+            MeshKit.AddLine(white, new List<Vector2> { hill.F.W(1.9f, 0f), hill.F.W(1.9f, len) }, LineW, Hf, 0.02f);
+            C.Lines.Add(new LineFeature(new List<Vector2> { hill.F.W(1.9f, 0f), hill.F.W(1.9f, len) }, LineW, LineKind.Center, "차선"));
             Paint(f, 0f, 2.6f, "경사로", 0.75f);
-            foreach (float x in new[] { -5.05f, 2.05f })
+            foreach (float x in new[] { -2.4f, 4.5f })
             {
                 C.AddWall(hill.F.W(x, 0f), hill.F.W(x, len), 0.14f, "경사로 방호벽");
                 StripedWall(hill.F, x, len, p => hill.HeightAt(hill.F.W(0f, hill.F.S(p))) + 0.55f);
             }
-            Sign(f, 2.3f, 2.5f, "hill", "p_hill");
+            Sign(f, 5.0f, 2.5f, "hill", "p_hill");
             C.Tasks.Add(new HillTask
             {
                 Name = "경사로 정지 및 출발",
@@ -140,29 +133,34 @@ namespace BusSim
                     ? "흰 경사구획선 사이(정지구간)에서 브레이크를 밟아 3초 이상 완전 정지.\n신호음이 나면 브레이크를 떼고 가속 페달(W)을 밟아 밀리지 않게 출발하세요 (50cm 이상 밀림 -10점, 1m 이상 실격)."
                     : "흰 경사구획선 사이(정지구간)에 멈춰 3초 이상 대기 → 주차브레이크(P) 체결 가능.\n1단에서 가속(W)하며 반클러치로 차가 버틸 때 브레이크를 풀고 출발하세요 (50cm 이상 밀림 -10점, 1m 이상 실격).",
                 F = f, Hill = hill, ZoneStart = 0.8f, ZoneEnd = up - 1f,
-                Begin = new Gate(f, 0f, -5f, 2f), End = new Gate(f, approach + len + 1.5f, -5f, 2f),
-                Spawn = SpawnAt(45.5f, 3.0f, E)
+                Begin = new Gate(f, 0f, -2f, 5f), End = new Gate(f, approach + len + 1.5f, -2f, 5f),
+                Spawn = SpawnAt(46.75f, 26.5f, N)
             });
         }
 
         void RegIntersections()
         {
-            ModIntersection("교차로 ① 직진", new Frame(V(72.0f, 41.8f), Wst), 8.5f, 0, new Frame(V(47.5f, 41.8f), Wst), SpawnAt(82.0f, 41.8f, Wst));
+            ModIntersection("교차로 ① 좌회전", new Frame(V(46.75f, 78.3f), Wst), 7.05f, -1, new Frame(V(30.85f, 69f), S), SpawnAt(46.75f, 62.4f, N));
+            C.Tasks[C.Tasks.Count - 1].Begin = new Gate(new Frame(V(46.75f, 66.6f), N), 0f, -2f, 2f); // 굽은 길 앞에서 시작
         }
 
-        // 별표 23 직각주차코스(1·2종 보통): 폭 3.5m, 차고 폭 3.0m, 차고 길이 5.0m(4.8m↑), 출입구 5.6m(4.8m↑), 반경 1.0m, 확인선 1.0m
+        // 별표 23 직각주차코스(1·2종 보통): 폭 3.5m, 차고 폭 3.0m, 차고 길이 5.0m(4.8m↑), 출입구쪽 8.4m(4.8m↑), 반경 1.0m, 확인선 1.0m
+        // 용인에는 같은 모양이 세 줄 있다. 시험은 가운데 줄을 쓴다.
+        static readonly float[] TRow = { 57.6f, 40.4f, 23.2f };
+        static Vector2[] TShape() { return new[] { V(1.75f, 0f), V(1.75f, 17.6f), V(-1.75f, 17.6f), V(-1.75f, 11.4f), V(-6.75f, 11.4f), V(-6.75f, 8.4f), V(-1.75f, 8.4f), V(-1.75f, 0f) }; }
         void RegTParking(bool auto)
         {
-            var f = new Frame(V(34.0f, 62.5f), S);
-            var line = Geo.Fillet(ToWorld(f, new[]
+            var rr = new[] { 0f, 0f, 0f, 1.0f, 0f, 0f, 1.0f, 0f };
+            foreach (float y in TRow)
             {
-                V(1.75f, 0f), V(1.75f, 14.8f), V(-1.75f, 14.8f),
-                V(-1.75f, 8.6f), V(-6.75f, 8.6f), V(-6.75f, 5.6f), V(-1.75f, 5.6f), V(-1.75f, 0f)
-            }), new[] { 0f, 0f, 0f, 1.0f, 0f, 0f, 1.0f, 0f }, 10);
-            AddDetection(line, "직각주차코스");
-            MeshKit.AddPolygon(concrete, line, Flat, 0.006f);
-            var conf = AddConfirm(f.W(-5.75f, 5.82f), f.W(-5.75f, 8.38f), 0.15f, "직각주차코스");
-            Sign(f, 2.55f, -1.0f, "park", null); Paint(f, 0f, -2f, "주차", 1.05f);
+                var q = Geo.Fillet(ToWorld(new Frame(V(27f, y), Wst), TShape()), rr, 10);
+                MeshKit.AddPolygon(concrete, q, Flat, 0.006f);
+                if (y != TRow[1]) MeshKit.AddLine(yellow, q, DetW, Hf, 0.022f);
+            }
+            var f = new Frame(V(27f, TRow[1]), Wst);
+            AddDetection(Geo.Fillet(ToWorld(f, TShape()), rr, 10), "직각주차코스");
+            var conf = AddConfirm(f.W(-5.75f, 8.62f), f.W(-5.75f, 11.18f), 0.15f, "직각주차코스");
+            Sign(f, 2.55f, -1.0f, "park", null); Paint(f, 0f, 2f, "주차", 1.05f);
             C.Tasks.Add(new RegularTParkTask
             {
                 Name = "직각주차코스(T자)", Voice = "tpark",
@@ -170,23 +168,23 @@ namespace BusSim
                        "③ 뒷바퀴가 흰 확인선에 닿아 '확인되었습니다'가 나오면 정지 ④ 주차브레이크(P) 체결 후 다시 해제(P) ⑤ 전진 우회전 탈출\n" +
                        "※ 검지선 접촉마다 -10점, 주차브레이크 미작동 -10점, 2분 초과 -10점, 확인선 미접촉 실격",
                 F = f, TimeLimit = 120f,
-                Garage = new Area(new List<Vector2> { f.W(-1.75f, 5.6f), f.W(-6.75f, 5.6f), f.W(-6.75f, 8.6f), f.W(-1.75f, 8.6f) }),
+                Garage = new Area(new List<Vector2> { f.W(-1.75f, 8.4f), f.W(-6.75f, 8.4f), f.W(-6.75f, 11.4f), f.W(-1.75f, 11.4f) }),
                 ConfirmLine = conf,
                 Begin = new Gate(f, 0f, -1.75f, 1.75f),
-                End = new Gate(new Frame(f.O, N), 0f, -1.75f, 1.75f),
-                Spawn = SpawnAt(21.0f, 68.8f, E)
+                End = new Gate(new Frame(f.O, E), 0f, -1.75f, 1.75f),
+                Spawn = SpawnAt(30.85f, 52f, S)
             });
         }
 
         void RegLeftIntersection()
         {
-            ModIntersection("교차로 ② 좌회전", new Frame(V(54.2f, 56.0f), S), 8.5f, -1, new Frame(V(64.5f, 38.2f), E), SpawnAt(54.2f, 63.0f, S));
+            ModIntersection("교차로 ② 좌회전", new Frame(V(15f, 78.25f), E), 10.4f, -1, new Frame(V(34.35f, 86.5f), N), SpawnAt(10.4f, 78.25f, E));
         }
 
         void RegAccel(bool auto)
         {
-            var f = new Frame(V(98.0f, 77.8f), Wst); // 가속 40m 구간: x = 82 → 42
-            foreach (float y in new[] { 16f, 56f }) MeshKit.AddRect(white, f, -1.7f, 1.7f, y, y + 0.3f, Hf, 0.012f);
+            var f = new Frame(V(3.3f, 90f), S); // 가속 40m 구간: y = 74 → 34
+            foreach (float y in new[] { 16f, 56f }) MeshKit.AddRect(white, f, -1.5f, 1.4f, y, y + 0.3f, Hf, 0.012f);
             Paint(f, 0f, 13.5f, "가속", 1.15f);
             Sign(f, 2.6f, 6f, "min20", null, 0.8f);   // 시작 10m 전 최저속도 20
             Sign(f, 2.6f, 46f, "max20", null, 0.8f); // 종료 10m 전 최고속도 20
@@ -199,23 +197,23 @@ namespace BusSim
                     : "시작선을 지나 한 단 올리고(1→2단 또는 2→3단) 시속 20km 이상 주행\n→ 종료선 전에 시속 20km 아래로 줄이며 한 단 내리세요. 20km/h 미달 -10점, 변속하지 않으면 실격.",
                 F = f, ZoneStart = 16f, ZoneEnd = 56f, ExcludeSpeedRule = true,
                 Begin = new Gate(f, 0f, -2.2f, 2.2f), End = new Gate(f, 70f, -2.2f, 2.2f),
-                Spawn = SpawnAt(104.5f, 77.8f, Wst)
+                Spawn = SpawnAt(3.35f, 94.1f, S)
             });
         }
 
         void RegEnd()
         {
-            var f = new Frame(V(22.0f, 20.0f), E);
-            MeshKit.AddRect(white, f, -1.8f, 1.8f, 16.0f, 16.5f, Hf, 0.012f);
-            Paint(f, 0f, 13.6f, "종료", 1.15f);
-            Sign(f, 4.6f, 5.0f, "slow", null);
+            var f = new Frame(V(10f, 4.4f), E);
+            MeshKit.AddRect(white, f, -1.4f, 1.3f, 11f, 11.5f, Hf, 0.012f);
+            Paint(f, 0f, 8.6f, "종료", 1.0f);
+            Sign(f, 2.3f, 5.0f, "slow", null);
             C.Tasks.Add(new EndTask
             {
                 Name = "종료",
                 Hint = "우측 방향지시등(E)을 켜고 종료선을 통과하면 시험이 끝납니다 (미작동 -5점).",
-                F = f, EndY = 16.0f,
-                Begin = new Gate(f, 0f, -2.5f, 2.5f),
-                Spawn = SpawnAt(13.0f, 20.0f, E)
+                F = f, EndY = 11f,
+                Begin = new Gate(f, 2.2f, -2f, 2f),
+                Spawn = SpawnAt(8.2f, 4.4f, E)
             });
         }
 
@@ -228,38 +226,35 @@ namespace BusSim
                        " → 정지 후 3초 이내 비상등(H).\n경광등이 꺼지면 비상등을 끄고 출발하세요 (미이행 -10점).",
                 Triggers = new[]
                 {
-                    new Frame(V(90.0f, 41.8f), Wst),
-                    new Frame(V(31.0f, 41.8f), Wst),
-                    new Frame(V(12.6f, 54.0f), N),
-                    new Frame(V(84.0f, 38.2f), E)
+                    new Frame(V(20f, 97.8f), Wst), new Frame(V(30.85f, 61f), S), new Frame(V(30.85f, 27f), S), new Frame(V(6.65f, 45f), N)
                 },
-                Spawn = SpawnAt(100.0f, 41.8f, Wst)
+                Spawn = SpawnAt(27.5f, 97.8f, Wst)
             };
         }
 
         void RegBuildIslands()
         {
-            // 1. 남서 분리 녹지 (출발 도로와 종료 도로 사이 — 감독 부스 위치 포함)
-            Island(Round(new[] { V(8.5f, 9.2f), V(50.5f, 9.2f), V(50.5f, 16.0f), V(8.5f, 16.0f) }, 2, 2, 2, 2), true);
-            // 2. 종료 도로 북쪽 ~ 중앙 동서대로 남쪽 녹지
-            Island(Round(new[] { V(8.5f, 24.4f), V(50.7f, 24.4f), V(50.7f, 35.0f), V(8.5f, 35.0f) }, 3, 2.5f, 2.5f, 3), true);
-            // 3. 남동 큰 녹지 (경사로 북쪽 ~ 중앙 동서대로 남쪽)
-            Island(Round(new[] { V(60.6f, 9.2f), V(102.5f, 9.2f), V(102.5f, 35.0f), V(60.6f, 35.0f) }, 3.5f, 4, 4, 3.5f), true);
-            // 4. 서쪽 외곽 남하 차로 / 내부 북상 차로 분리대
-            Island(Round(new[] { V(6.2f, 36.2f), V(8.6f, 36.2f), V(8.6f, 72.2f), V(6.2f, 72.2f) }, 1.0f, 1.0f, 1.0f, 1.0f), true);
-            // 5. 북쪽 내부 도로 / 외곽 가속코스 분리대
-            Island(Round(new[] { V(10.0f, 72.4f), V(105.5f, 72.4f), V(105.5f, 74.0f), V(10.0f, 74.0f) }, 0.7f, 0.7f, 0.7f, 0.7f), false);
-            // 6. 직각주차 서쪽 녹지
-            Island(Round(new[] { V(16.6f, 45.2f), V(31.6f, 45.2f), V(31.6f, 65.0f), V(16.6f, 65.0f) }, 2.5f, 1.2f, 1.2f, 2.5f), true);
-            // 7. 직각주차 동쪽·남쪽 감싸는 녹지 (T자 차고 홈 포함)
-            Island(Round(new[]
+            // 위쪽 섬: 실제로는 난간을 두른 높은 화단
+            Island(Round(new[] { V(8.9f, 83f), V(28.7f, 83f), V(28.7f, 92.8f), V(8.9f, 92.8f) }, 2, 2, 2.5f, 2.5f), true);
+            Rail(V(10.2f, 83.7f), V(27.4f, 83.7f)); Rail(V(10.2f, 92.1f), V(27.4f, 92.1f)); Rail(V(9.6f, 84.6f), V(9.6f, 91.2f)); Rail(V(28f, 84.6f), V(28f, 91.2f));
+            // 경사로와 남북 도로 사이 긴 녹지
+            Island(Round(new[] { V(36.3f, 10f), V(44.6f, 10f), V(44.6f, 76.2f), V(36.3f, 76.2f) }, 2, 2, 5, 1.8f), true);
+            // 가운데 주차 구역: 오른쪽에서 들어가는 T자 세 줄과 왼쪽에서 들어가는 T자 세 줄이 엇갈려 파인 한 덩어리
+            var p = new List<Vector2> { V(8.3f, 76.6f), V(28.7f, 76.6f) }; var r = new List<float> { 3f, 2f };
+            System.Action<float, float, float> a = (x, y, rad) => { p.Add(V(x, y)); r.Add(rad); };
+            foreach (float y in TRow)
             {
-                V(31.6f, 45.2f), V(50.7f, 45.2f), V(50.7f, 65.0f), V(36.4f, 65.0f),
-                V(36.4f, 57.55f), V(41.4f, 57.55f), V(41.4f, 53.25f), V(36.4f, 53.25f),
-                V(36.4f, 47.05f), V(31.6f, 47.05f)
-            }, 0.8f, 2.5f, 2.5f, 1.0f, 0f, 0f, 0f, 0f, 0f, 0.8f), true);
-            // 8. 북동 큰 녹지
-            Island(Round(new[] { V(60.5f, 45.2f), V(106.5f, 45.2f), V(106.5f, 71.8f), V(60.5f, 71.8f) }, 3.5f, 4, 4, 3.5f), true);
+                a(28.7f, y + 2.05f, 1.5f); a(9.1f, y + 2.05f, 0); a(9.1f, y - 2.05f, 0); a(15.3f, y - 2.05f, 0.8f); a(15.3f, y - 7.1f, 0);
+                a(18.9f, y - 7.1f, 0); a(18.9f, y - 2.05f, 0.8f); a(28.7f, y - 2.05f, 1.5f);
+            }
+            a(28.7f, 10.8f, 3.5f); a(8.3f, 10.8f, 3.5f);
+            for (int i = 2; i >= 0; i--)
+            {
+                float y = TRow[i];
+                a(8.3f, y + 3.6f, 0.7f); a(27.6f, y + 3.6f, 0); a(27.6f, y + 7.6f, 0); a(23.7f, y + 7.6f, 0.8f); a(23.7f, y + 12.4f, 0);
+                a(20.2f, y + 12.4f, 0); a(20.2f, y + 7.6f, 0.8f); a(8.3f, y + 7.6f, 1.5f);
+            }
+            Island(Round(p.ToArray(), r.ToArray()), true);
         }
 
         /// <summary>황색 중앙선을 그리고 차로 준수 채점 대상으로 등록한다.</summary>
@@ -271,14 +266,22 @@ namespace BusSim
 
         void RegRoadMarkings()
         {
-            // 중앙선(황색)
-            LaneLine(LineKind.Center, "중앙선", V(18f, 40.0f), V(49.5f, 40.0f));
-            LaneLine(LineKind.Center, "중앙선", V(62.5f, 40.0f), V(104f, 40.0f));
-            LaneLine(LineKind.Center, "중앙선", V(56.0f, 46.5f), V(56.0f, 66f));
-            LaneLine(LineKind.Center, "중앙선", V(56.0f, 26.0f), V(56.0f, 33.5f));
-            // 출발 도로 점선
-            Dashed(V(10f, 4.8f), V(50f, 4.8f), 2.5f, 2.5f);
-            C.Lines.Add(new LineFeature(new List<Vector2> { V(10f, 4.8f), V(50f, 4.8f) }, LineW, LineKind.Center, "차선"));
+            // 중앙선(황색). 모퉁이는 칠만 하고 채점하지 않는다
+            LaneLine(LineKind.Center, "중앙선", V(32.8f, 14f), V(32.8f, 73.5f));
+            LaneLine(LineKind.Center, "중앙선", V(5.0f, 13f), V(5.0f, 74f));
+            LaneLine(LineKind.Center, "중앙선", V(11f, 80f), V(25.4f, 80f));
+            LaneLine(LineKind.Center, "중앙선", V(5.0f, 84f), V(5.0f, 91f));
+            LaneLine(LineKind.Center, "중앙선", V(10f, 96.2f), V(27.5f, 96.2f));
+            LaneLine(LineKind.Center, "중앙선", V(32.5f, 86.5f), V(32.5f, 91f));
+            LaneLine(LineKind.Center, "중앙선", V(10f, 5.9f), V(25f, 5.9f));
+            LineR(yellow, LineW, 5f, V(5f, 91f), V(5f, 96.2f), V(10f, 96.2f)); LineR(yellow, LineW, 5f, V(27.5f, 96.2f), V(32.5f, 96.2f), V(32.5f, 91f)); LineR(yellow, LineW, 5f, V(5f, 13f), V(5f, 5.9f), V(10f, 5.9f));
+            // 출발·경사로 쪽은 두 차로 일방통행
+            Dashed(V(48.65f, 5f), V(48.65f, 14f), 2.5f, 2.5f); Dashed(V(48.65f, 19f), V(48.65f, 36f), 2.5f, 2.5f);
+            C.Lines.Add(new LineFeature(new List<Vector2> { V(48.65f, 5f), V(48.65f, 36f) }, LineW, LineKind.Center, "차선"));
+            LineR(white, LineW, 8f, V(48.65f, 63.6f), V(48.65f, 80.1f), V(39.7f, 80.1f));
+            // 시험에 쓰지 않는 쪽 정지선
+            MeshKit.AddRect(white, new Frame(V(34.5f, 70.7f), N), -1.4f, 1.4f, 0f, 0.3f, Hf, 0.012f); MeshKit.AddRect(white, new Frame(V(39.7f, 81.7f), Wst), -1.3f, 1.3f, 0f, 0.3f, Hf, 0.012f);
+            Hatch(9.5f, 26.5f, 9.6f, 10.4f);
             // 연석 가장자리선(30cm)
             foreach (var isl in C.Islands)
             {
@@ -293,27 +296,23 @@ namespace BusSim
 
             // 진행 방향 화살표
             System.Action<float, float, float, int> ar = (x, y, h, t) => Arrow(new Frame(V(x, y), h), t);
-            ar(94, 3, E, 0); ar(102, 3, E, -1); ar(109.5f, 20, N, 0); ar(109.5f, 32, N, -1); ar(95, 41.8f, Wst, 0); Diamond(new Frame(V(80, 41.8f), Wst), 0f, 0f); ar(69, 41.8f, Wst, 0);
-            ar(35, 41.8f, Wst, 0); ar(21, 41.8f, Wst, 1); ar(12.6f, 51, N, 0); ar(12.6f, 62, N, 1); ar(25.5f, 68.8f, E, 1);
-            ar(44, 68.8f, E, 1); Diamond(new Frame(V(54.2f, 60), S), 0f, 0f); ar(54.2f, 52.5f, S, -1); ar(80, 38.2f, E, 0); ar(102, 38.2f, E, -1);
-            ar(111.2f, 54, N, 0); ar(111.2f, 69, N, -1); ar(68, 77.8f, Wst, 0); ar(14, 77.8f, Wst, -1); ar(3, 52, S, 0); ar(3, 28, S, -1); ar(27, 20, E, 0);
-            TurnGuide(V(56, 45f), V(56, 40), V(60.3f, 40)); // ② 좌회전 유도선
-
-            // 중앙 교차로 4방향 횡단보도
-            Crosswalk(new Frame(V(56.0f, 45.2f), N), 3.6f, 2f);
-            Crosswalk(new Frame(V(56.0f, 32.8f), N), 3.6f, 2f);
-            Crosswalk(new Frame(V(60.5f, 40.0f), E), 3.6f, 2f);
-            Crosswalk(new Frame(V(49.5f, 40.0f), E), 3.6f, 2f);
+            Diamond(new Frame(V(46.75f, 69f), N), 0f, 0f); ar(44.5f, 78.2f, Wst, -1);
+            ar(30.85f, 64, S, 0); ar(30.85f, 48, S, 1); ar(30.85f, 30, S, 0); ar(30.85f, 16, S, 1); ar(34.5f, 22, N, 0); ar(34.5f, 52, N, 0);
+            ar(17, 7.9f, Wst, 0); ar(6.65f, 20, N, 0); ar(6.65f, 42, N, 0); ar(6.65f, 69, N, 1); ar(14, 78.25f, E, 0); Diamond(new Frame(V(18.6f, 78.25f), E), 0f, 0f); ar(22.8f, 78.25f, E, -1);
+            ar(34.35f, 90, N, -1); ar(13.5f, 97.8f, Wst, 0); ar(3.3f, 50, S, 0); ar(3.3f, 17, S, -1);
+            TurnGuide(V(36.3f, 80f), V(32.8f, 80f), V(32.8f, 76.6f)); TurnGuide(V(29.2f, 80f), V(32.5f, 80f), V(32.5f, 83.2f));
+            Crosswalk(new Frame(V(32.5f, 83.6f), N), 3.4f, 2f); Crosswalk(new Frame(V(32.5f, 74.4f), N), 3.4f, 2f);
+            Crosswalk(new Frame(V(26.9f, 79.9f), E), 2.9f, 2f); Crosswalk(new Frame(V(36.6f, 79.9f), E), 3.2f, 2f);
         }
 
         void RegIntersectionFurniture()
         {
-            SignalHead(new Frame(V(57.8f, 46.0f), N), 3.2f, 0);
-            SignalHead(new Frame(V(54.2f, 34.0f), S), 3.8f, 0);
-            SignalHead(new Frame(V(50.0f, 41.8f), Wst), 3.7f, 1);
-            SignalHead(new Frame(V(62.0f, 38.2f), E), 3.7f, 1);
-            Sign(new Frame(V(72.0f, 41.8f), Wst), 3.8f, -2f, "cross", "p_cross");
-            Sign(new Frame(V(54.2f, 56.0f), S), 4.0f, -2f, "cross", "p_cross");
+            SignalHead(new Frame(V(34.35f, 86.2f), N), 2.8f, 0);
+            SignalHead(new Frame(V(30.85f, 73.8f), S), 2.9f, 0);
+            SignalHead(new Frame(V(26.7f, 78.3f), Wst), 5.6f, 1);
+            SignalHead(new Frame(V(38.4f, 78.25f), E), 2.9f, 1);
+            Sign(new Frame(V(20f, 78.25f), E), 2.6f, 0f, "cross", "p_cross");
+            Sign(new Frame(V(46.75f, 66f), N), 5.1f, 0f, "cross", "p_cross");
             C.Signal.Apply();
         }
     }

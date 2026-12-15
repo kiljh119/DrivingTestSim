@@ -104,7 +104,7 @@ namespace BusSim
 
             Bus.ResetTo(Course.StartPose, false, false, Bus.Spec.HasAirBrake ? 4.5f : 8f);
             Bus.InputEnabled = false;
-            Bus.OnMessage += s => { BusMsg = s; BusMsgT = 3.5f; };
+            Bus.OnMessage += s => { BusMsg = s; BusMsgT = s.IndexOf('\n') >= 0 ? 7f : 3.5f; };
 
             if (firstInit)
             {
@@ -180,7 +180,7 @@ namespace BusSim
             }
             var pg = new GameObject("Reflection");
             pg.transform.SetParent(transform, false);
-            pg.transform.position = new Vector3(70f, 6f, 46f);
+            pg.transform.position = new Vector3(48f, 6f, 45f);
             var probe = pg.AddComponent<ReflectionProbe>();
             probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
             probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting;

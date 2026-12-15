@@ -4,12 +4,12 @@ using UnityEngine;
 namespace BusSim
 {
     /// <summary>
-    /// 노면 표시(글자·화살표·마름모·유도선)와 칠한 연석, 교통표지판, 신호등.
+    /// 노면 표시(글자·화살표·마름모·유도선)와 연석, 교통표지판, 신호등.
     /// 모양은 강남운전면허시험장과 자동차학원 1종 대형 코스의 실제 촬영 영상(항공·운전석)을 보고 맞췄다.
     /// </summary>
     public partial class CourseBuilder
     {
-        MeshKit.Batch curbY, curbB; // 연석의 황색·흑색 칠
+        MeshKit.Batch curbY, curbB; // 경사로 방호벽의 황색·흑색 칠
         const float StripeLen = 0.6f;
 
         void PaintBatches()
@@ -19,7 +19,7 @@ namespace BusSim
         }
         void BuildPaint() { curbY.Build("CurbYellow", root); curbB.Build("CurbBlack", root); }
 
-        /// <summary>황색·흑색을 번갈아 칠한 연석.</summary>
+        /// <summary>연석. 용인 시험장은 칠하지 않은 회색 콘크리트다.</summary>
         void Curb(List<Vector2> poly, bool inward)
         {
             float sg = (Geo.SignedArea(poly) > 0 ? 1f : -1f) * (inward ? 1f : -1f);
@@ -33,7 +33,7 @@ namespace BusSim
                     int cell = Mathf.FloorToInt((s + d) / StripeLen + 1e-3f);
                     float e = Mathf.Min(len, (cell + 1) * StripeLen - s), t0 = d / len, t1 = e / len;
                     if (e <= d) break;
-                    var b = (cell & 1) == 0 ? curbY : curbB;
+                    var b = curb;
                     Vector2 o0 = Vector2.Lerp(poly[i], poly[k], t0), o1 = Vector2.Lerp(poly[i], poly[k], t1), i0 = Vector2.Lerp(inner[i], inner[k], t0), i1 = Vector2.Lerp(inner[i], inner[k], t1);
                     int a0 = b.Add(Geo.To3(o0, -0.02f)), a1 = b.Add(Geo.To3(o1, -0.02f)), b0 = b.Add(Geo.To3(o0, CurbH)), b1 = b.Add(Geo.To3(o1, CurbH));
                     b.TwoSided(a0, a1, b1); b.TwoSided(a0, b1, b0);

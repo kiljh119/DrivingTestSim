@@ -87,7 +87,7 @@ namespace BusSim
                     {
                         float big = Noise(u, v, 5, 31) * 0.55f + Noise(u, v, 14, 32) * 0.45f;
                         float blade = Noise(u, v, 512, 33) * 0.5f + Noise(u, v, 170, 34) * 0.25f + Hash((int)(u * 1024), (int)(v * 1024), 35) * 0.25f;
-                        Color a = Color.Lerp(new Color(0.23f, 0.28f, 0.11f), new Color(0.45f, 0.41f, 0.22f), Mathf.SmoothStep(0.25f, 0.85f, big));
+                        Color a = Color.Lerp(new Color(0.19f, 0.31f, 0.10f), new Color(0.38f, 0.43f, 0.18f), Mathf.SmoothStep(0.25f, 0.85f, big));
                         return a * (0.62f + blade * 0.72f);
                     };
                     smooth = 0.02f;
