@@ -1,7 +1,7 @@
 ﻿# 안내 음성 wav 를 Windows 한국어 음성으로 다시 만든다. 아래 문구를 고치고 실행한 뒤 build.ps1 로 다시 빌드한다.
 # 주의: Resources\Voice 안의 같은 이름 wav 를 덮어쓴다.
-# 실행 파일만 받은 경우(이 파일이 BusLicenseSim.exe 옆에 있을 때)에는 그 옆 Voice 폴더에 만든다.
-$out=if(Test-Path "$PSScriptRoot\BusLicenseSim.exe"){ "$PSScriptRoot\Voice" }else{ Join-Path (Split-Path $PSScriptRoot) "Assets\BusLicenseSim\Resources\Voice" }
+# 실행 파일만 받은 경우(이 파일이 게임 옆에 있을 때)에는 그 옆 Voice 폴더에 만든다.
+$out=if(Test-Path "$PSScriptRoot\UnityPlayer.dll"){ "$PSScriptRoot\Voice" }else{ Join-Path (Split-Path $PSScriptRoot) "Assets\BusLicenseSim\Resources\Voice" }
 New-Item -ItemType Directory -Force $out | Out-Null
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [void][Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]

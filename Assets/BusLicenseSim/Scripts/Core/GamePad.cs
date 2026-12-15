@@ -93,10 +93,14 @@ namespace BusSim
         struct XVib { public ushort Low, High; }
         [DllImport("xinput1_4.dll", EntryPoint = "XInputSetState")] static extern uint XInputSetState(uint index, ref XVib v);
 
+        /// <summary>마지막으로 보낸 진동 신호와 횟수(점검용).</summary>
+        public static float LastLow, LastHigh; public static int Sent;
+
         /// <summary>진동 세기 0..1. 가상 패드로 점검하는 동안에는 실제 패드를 울리지 않는다.</summary>
         public static void Rumble(float low, float high)
         {
-            if (xi < 0 || noXInput || Simulated.HasValue) return;
+            Sent++; LastLow = low; LastHigh = high;
+            if (xi < 0 || noXInput || Simulated.HasValue || PhoneDash.TestMode) return; // 자동 시험은 사용자의 실제 패드를 울리지 않는다
             var v = new XVib { Low = (ushort)(Mathf.Clamp01(low) * 65535f), High = (ushort)(Mathf.Clamp01(high) * 65535f) };
             try { XInputSetState((uint)xi, ref v); } catch (Exception) { }
         }

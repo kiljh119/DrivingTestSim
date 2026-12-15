@@ -128,9 +128,10 @@ namespace BusSim
             }
         }
 
-        void OnDestroy() { GamePad.OnConnection -= PadChanged; Haptics.Stop(); PhoneDash.Stop(false); }
-        void OnApplicationFocus(bool on) { if (!on) Haptics.Stop(); }
-        void OnApplicationPause(bool on) { if (on) Haptics.Stop(); }
+        void OnDestroy() { GamePad.OnConnection -= PadChanged; Haptics.Stop(true); PhoneDash.Stop(false); }
+        void OnApplicationQuit() { Haptics.Focus(false); }
+        void OnApplicationFocus(bool on) { Haptics.Focus(on); }
+        void OnApplicationPause(bool on) { if (on) Haptics.Stop(true); }
 
         void PadChanged(bool on)
         {
