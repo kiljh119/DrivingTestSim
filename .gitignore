@@ -1,0 +1,17 @@
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/Build/
+/obj/
+/.vs/
+*.csproj
+*.sln
+*.slnx
+.vsconfig
+# 공개 배포 근거를 확인하지 못한 Windows 음성 파일. Tools/voice.ps1 로 각자 만든다
+/Assets/BusLicenseSim/Resources/Voice/
+/Assets/BusLicenseSim/Resources/Voice.meta
+# 개인 작업 메모
+/GEMINI.md
+/제미나이로_이어서_작업하기.md

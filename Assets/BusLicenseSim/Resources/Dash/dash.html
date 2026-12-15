@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#14171a">
+<title>면허 시험 대시보드</title>
+<style>
+:root{--bg:#14171a;--panel:#1e2327;--key:#2b3237;--edge:#3b444b;--ink:#f1f3f2;--dim:#a3adb3;--amber:#ffb02e;--green:#37c871;--red:#f2503f;--blue:#4b97ff;--gap:8px}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:600 15px/1.25 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+ touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:var(--key);border:1px solid var(--edge);border-radius:8px;padding:0 6px;touch-action:none;min-width:0}
+button:active,button.hit{background:#46515a}
+[hidden]{display:none!important}
+#app{position:fixed;inset:0;display:grid;gap:var(--gap);
+ padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+ grid-template:"top top top top" auto "wheel shift mid ped" minmax(0,1fr) / minmax(0,30fr) minmax(0,25fr) minmax(0,20fr) minmax(0,25fr)}
+/* 윗줄 */
+#top{grid-area:top;display:flex;align-items:center;gap:10px;min-height:38px}
+#score{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+#score small{font-size:13px;color:var(--dim);font-weight:600}
+#say{flex:1;min-width:0;line-height:1.2}
+#say b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#say span{display:block;color:var(--amber);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px}
+#top button{height:38px;padding:0 12px;flex:none}
+#go{background:var(--green);border-color:var(--green);color:#06210f}
+/* 핸들 */
+#wheel{grid-area:wheel;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;min-width:0}
+#wbox{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;touch-action:none}
+#wheel svg{max-width:100%;max-height:100%;width:100%;height:100%}
+#turn{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.sig{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+.sig button{height:clamp(44px,12vh,84px);font-size:22px}
+.on{background:var(--green)!important;border-color:var(--green)!important;color:#06210f}
+.on.r{background:var(--red)!important;border-color:var(--red)!important;color:#fff}
+.on.a{background:var(--amber)!important;border-color:var(--amber)!important;color:#2a1a00}
+.on.b{background:var(--blue)!important;border-color:var(--blue)!important;color:#fff}
+/* 계기와 스위치 */
+#mid{grid-area:mid;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--gap);min-height:0}
+#mid .sig{display:none}
+#dials{background:var(--panel);border-radius:12px;min-height:0;overflow:hidden}
+#dials svg{width:100%;height:100%;display:block}
+text{font-family:inherit;fill:var(--ink)}
+#sw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#sw button{height:clamp(40px,10vh,76px);font-size:clamp(11.5px,1.4vw,17px);line-height:1.12;word-break:keep-all;padding:0 1px;letter-spacing:-.02em}
+/* 왼손: 클러치와 기어 */
+#shift{grid-area:shift;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--gap);min-height:0}
+#gears{display:grid;gap:6px}
+#gears button{height:clamp(50px,15vh,110px);font-size:22px;font-weight:800;padding:0}
+#gears .on{background:var(--ink)!important;color:#14171a;border-color:var(--ink)!important}
+.noclutch #shift{grid-template-rows:minmax(0,1fr)}
+.noclutch #gears button{height:auto;font-size:28px}
+/* 오른손: 브레이크와 가속 */
+#pedals{grid-area:ped;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0;touch-action:none}
+.ped{position:relative;background:var(--panel);border:1px solid var(--edge);border-radius:12px;overflow:hidden;touch-action:none;min-height:0;min-width:0}
+#pedals .ped{background:repeating-linear-gradient(0deg,#262c31 0 13px,#1e2327 13px 26px)}
+.ped *{pointer-events:none}
+.ped i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--c);opacity:.85}
+.ped b{position:absolute;left:0;right:0;bottom:10px;text-align:center;text-shadow:0 1px 3px #000;font-size:17px}
+.ped u{position:absolute;left:0;right:0;background:#ffb02e40;border:solid var(--amber);border-width:2px 0;text-decoration:none;font-size:12px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;text-shadow:0 1px 3px #000}
+.ped.hold{border-color:var(--ink)}
+/* 계기판만 쓰기 */
+.lite#app{grid-template:"top top" auto "mid shift" minmax(0,1fr) / minmax(0,3fr) minmax(0,2fr)}
+.lite #wheel,.lite #pedals,.lite #clutch{display:none}
+.lite #shift{grid-template-rows:minmax(0,1fr)}
+.lite #gears button{height:auto;font-size:26px}
+.lite #mid{grid-template-rows:minmax(0,1fr) auto auto}
+.lite #mid .sig{display:grid}
+.lite #sw{grid-template-columns:repeat(5,minmax(0,1fr))}
+.lite .sig button{height:clamp(40px,10vh,76px)}
+/* 세로로 든 경우 */
+@media (orientation:portrait){
+ #app{grid-template:"top top" auto "mid mid" minmax(0,30fr) "shift shift" minmax(0,26fr) "wheel ped" minmax(0,44fr) / minmax(0,1fr) minmax(0,1fr)}
+ #shift{grid-template:minmax(0,1fr) / minmax(0,1fr) minmax(0,1fr)}
+ .noclutch #shift{grid-template:minmax(0,1fr) / minmax(0,1fr)}
+ #gears button{height:auto}
+ #sw{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #sw button{height:clamp(36px,5vh,60px);font-size:clamp(11.5px,1.9vw,16px)}
+ .sig button{height:clamp(44px,6vh,70px)}
+ .lite#app{grid-template:"top" auto "mid" minmax(0,3fr) "shift" minmax(0,1fr) / minmax(0,1fr)}
+ .lite #shift{grid-template:minmax(0,1fr) / minmax(0,1fr)}
+ .lite.noclutch #gears{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
+@media (orientation:portrait) and (max-width:600px){
+ #top{flex-wrap:wrap;gap:6px}#score{flex:1}#say{order:9;flex:0 0 100%}
+ #top button{padding:0 9px;font-size:14px}
+}
+/* 덮는 화면 */
+.over{position:fixed;inset:0;background:var(--bg);padding:max(16px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));overflow:auto;touch-action:pan-y;z-index:10}
+.over>div{max-width:820px;margin:0 auto}
+.over h1{font-size:22px;margin-bottom:12px}
+.over h2{font-size:15px;color:var(--dim);margin:18px 0 8px}
+.over p{color:var(--dim);margin:8px 0;font-weight:500;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.over button{min-height:48px;touch-action:manipulation;padding:6px 10px}
+.over .main{width:100%;min-height:58px;font-size:19px;background:var(--green);border-color:var(--green);color:#06210f}
+.over .on{background:var(--ink);color:#14171a}
+.over input{font:700 28px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.2em;width:100%;max-width:300px;padding:12px;border-radius:8px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);text-transform:uppercase;user-select:text;-webkit-user-select:text}
+#why{color:var(--red)}
+#lost{z-index:30;display:flex;align-items:center;justify-content:center;text-align:center;background:#14171ae8}
+#lost p{font-size:18px;color:var(--ink)}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="top">
+  <div id="score">100<small>점</small></div>
+  <div id="say"><b id="task"></b><span id="info"></span></div>
+  <button id="go" data-k="start" hidden>시험 시작</button>
+   <button id="mode">계기판만</button>
+  <button data-k="pause">일시정지</button>
+ </div>
+ <div id="wheel"><div id="wbox">
+  <svg viewBox="-110 -110 220 220" aria-label="핸들"><g id="rot">
+   <circle r="93" fill="none" stroke="#0a0c0d" stroke-width="27"/>
+   <circle r="93" fill="none" stroke="#3a4248" stroke-width="22"/>
+   <circle r="101" fill="none" stroke="#59646c" stroke-width="2"/>
+   <path d="M-84 -8 L-30 -14 L-30 16 L-82 14Z M84 -8 L30 -14 L30 16 L82 14Z M-13 28 L13 28 L10 84 L-10 84Z" fill="#30373c"/>
+   <rect x="-38" y="-24" width="76" height="56" rx="20" fill="#272d31" stroke="#48525a" stroke-width="1.5"/>
+   <rect x="-7" y="-105" width="14" height="24" rx="3" fill="#ffb02e"/>
+  </g></svg></div><div id="turn">핸들 똑바로</div>
+  <div class="sig"><button data-k="left" data-l="L" aria-label="왼쪽 깜빡이">◀</button><button data-k="right" data-l="R" aria-label="오른쪽 깜빡이">▶</button></div></div>
+ <div id="shift">
+  <div class="ped" id="clutch" style="--c:#4b97ff"><i></i><u>반클러치</u><b>클러치</b></div>
+  <div id="gears"></div>
+ </div>
+ <div id="mid">
+  <div id="dials"><svg id="dsvg"></svg></div>
+  <div class="sig"><button data-k="left" data-l="L" aria-label="왼쪽 깜빡이">◀</button><button data-k="right" data-l="R" aria-label="오른쪽 깜빡이">▶</button></div>
+  <div id="sw">
+   <button data-k="ign" data-l="eng">시동</button>
+   <button data-k="belt" data-l="belt">벨트</button>
+   <button data-k="park" data-l="park" class="r">주차<br>브레이크</button>
+   <button data-k="haz" data-l="H" class="r">비상등</button>
+   <button data-k="head" data-l="head">전조등</button>
+   <button data-k="high" data-l="high" class="b">상향등</button>
+   <button data-k="wiper" data-l="wip" class="a">와이퍼</button>
+   <button data-k="exh" data-l="exh" class="a" id="bexh">배기<br>브레이크</button>
+   <button data-k="view">시점</button>
+  </div>
+ </div>
+ <div id="pedals">
+  <div class="ped" data-p="b" style="--c:#f2503f"><i></i><b>브레이크</b></div>
+  <div class="ped" data-p="t" style="--c:#37c871"><i></i><b>가속</b></div>
+ </div>
+</div>
+
+<div class="over" id="menu" hidden><div>
+ <h1 id="mname"></h1>
+ <div class="grid" id="lics"></div>
+ <h2>실전 시험</h2><button class="main" data-k="exam">시험 시작</button>
+ <h2>과제별 연습</h2><div class="grid" id="tasks"></div>
+ <h2>이 기기</h2><button id="vib"></button><p id="vnote"></p>
+</div></div>
+
+<div class="over" id="stop" hidden><div>
+ <h1 id="stitle"></h1><p id="stext"></p>
+ <div class="grid"><button data-k="pause" id="cont">계속하기</button><button data-k="retry" id="again">처음부터 다시</button><button data-k="exam" id="reexam">다시 시험</button><button data-k="menu">메뉴로</button></div>
+</div></div>
+
+<div class="over" id="code" hidden><div>
+ <h1>접속 코드를 입력하세요</h1>
+ <p>컴퓨터 화면의 ‘폰·아이패드 연결’에 적힌 여섯 글자입니다.</p>
+ <form id="cf"><input id="ci" maxlength="6" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="접속 코드"><p id="why"></p><button class="main" style="max-width:300px">연결</button></form>
+</div></div>
+
+<div class="over" id="lost"><p id="ltext">연결하는 중…</p></div>
+
+<script>
+(function(){
+'use strict';
+var $=function(i){return document.getElementById(i)},S=null,ws=null,last=0,key='';
+var store={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+var m=/[?&]k=([A-Za-z0-9]+)/.exec(location.search);
+key=(m?m[1]:store.get('k')||'').toUpperCase();
+
+/* ── 연결 ── */
+function send(s){if(ws&&ws.readyState===1)ws.send(s)}
+function cmd(k){send('k:'+k)}
+function show(el,on){if(el.hidden===on)el.hidden=!on}
+function lost(t){$('ltext').textContent=t||'';show($('lost'),!!t)}
+function askCode(why){lost('');$('why').textContent=why||'';show($('code'),true)}
+var retryT;
+function later(){clearTimeout(retryT);retryT=setTimeout(connect,1000)}
+function connect(){
+ clearTimeout(retryT);
+ if(!key){askCode('');return}
+ fetch('/check?k='+key,{cache:'no-store'}).then(function(r){return r.text()}).then(function(v){
+  if(v==='bad'){store.set('k','');key='';askCode('코드가 맞지 않습니다. 컴퓨터 화면의 코드를 다시 확인하세요.');return}
+  if(v!=='ok'){askCode('여러 번 틀려 잠시 막혔습니다. 1분 뒤에 다시 해 보세요.');return}
+  store.set('k',key);show($('code'),false);
+  var w=ws=new WebSocket('ws://'+location.host+'/ws?k='+key);
+  w.onopen=function(){last=Date.now()};
+  w.onmessage=function(e){last=Date.now();S=JSON.parse(e.data);lost('');draw()};
+  w.onclose=function(){if(ws===w){ws=null;release();lost('연결이 끊겼습니다. 다시 연결하는 중…');later()}};
+ }).catch(function(){lost('컴퓨터와 연결하는 중…\n프로그램이 켜져 있는지, 같은 와이파이인지 확인하세요.');later()});
+}
+$('cf').addEventListener('submit',function(e){e.preventDefault();key=$('ci').value.trim().toUpperCase();$('ci').blur();if(key.length===6)connect();else $('why').textContent='여섯 글자를 모두 입력하세요.'});
+setInterval(function(){
+ if(!ws||ws.readyState!==1)return;
+ send('p');
+ for(var p in ped)if(ped[p].v!==null)send(p+':'+ped[p].v.toFixed(3));
+ if(Date.now()-last>1800)lost('컴퓨터에서 게임 창이 멈춰 있습니다.\n컴퓨터의 게임 창을 한 번 클릭해 주세요.');
+},400);
+document.addEventListener('visibilitychange',function(){if(document.hidden)release();else if(!ws)connect()});
+
+/* ── 단추 ── */
+document.addEventListener('pointerdown',function(e){
+ var b=e.target.closest&&e.target.closest('#app button[data-k]');if(!b)return;
+ e.preventDefault();cmd(b.dataset.k);b.classList.add('hit');setTimeout(function(){b.classList.remove('hit')},120);buzz(18);
+});
+document.addEventListener('click',function(e){var b=e.target.closest('.over button[data-k]');if(b)cmd(b.dataset.k)});
+['contextmenu','gesturestart','dblclick'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()})});
+var lite=store.get('lite')==='1';
+function setLite(v){lite=v;store.set('lite',v?'1':'0');$('app').classList.toggle('lite',v);$('mode').textContent=v?'핸들·페달 보기':'계기판만';release();gearsFor='';dialFor='';if(S)draw()}
+$('mode').addEventListener('click',function(){setLite(!lite)});
+
+/* ── 진동 ── 안드로이드는 실제 진동, 지원하지 않는 기기(아이폰·아이패드)는 핸들 그림이 떨린다 */
+var canVib=!!navigator.vibrate,vibOn=store.get('vib')!=='0',vibT=0,vibA=0,kickEnd=0;
+function buzz(ms){if(canVib&&vibOn){navigator.vibrate(ms);kickEnd=Date.now()+ms}}
+function setVib(v){vibOn=v;store.set('vib',v?'1':'0');$('vib').textContent='진동: '+(v?'켬':'끔');if(!v&&canVib)navigator.vibrate(0);
+ $('vnote').textContent=canVib?'세기는 컴퓨터 시작 메뉴의 ‘진동’에서 바꿉니다.':'이 기기의 브라우저는 진동을 지원하지 않습니다. 대신 화면의 핸들이 떨립니다.'}
+$('vib').addEventListener('click',function(){setVib(!vibOn);buzz(200)});
+/* 진동 모터는 켜고 끄기만 되므로, 켜는 시간의 비율로 세기를 흉내 낸다 */
+function shake(){
+ var a=vibOn&&S&&S.st==='drive'?Math.min(1,Math.max(S.vl||0,(S.vh||0)*.7)):0,t=Date.now(),jump=a>vibA+.25;vibA=a;
+ $('rot').parentNode.style.transform=a>.05?'translate('+(Math.sin(t*.11)*a*4).toFixed(1)+'px,'+(Math.cos(t*.17)*a*3).toFixed(1)+'px)':'';
+ if(!canVib||!vibOn||t<kickEnd||(!jump&&t<vibT))return;
+ if(a<.05){if(vibT){navigator.vibrate(0);vibT=0}return}
+ var per=Math.round(85-60*a),n=Math.max(1,Math.ceil(200/per)),len=Math.round(7+a*(per-7)*.95),pat=[];
+ for(var i=0;i<n;i++)pat.push(len,per-len);
+ navigator.vibrate(pat);vibT=t+n*per-40;
+}
+function quiet(){vibA=0;vibT=0;if(canVib)navigator.vibrate(0);$('rot').parentNode.style.transform=''}
+
+/* ── 페달 ── 꾹 누르고 있는 동안 점점 깊이 밟히고, 떼면 올라온다. 떼지 않고 옆 페달로 옮겨도 된다.
+   클러치는 끝까지 밟았다 떼면 잠깐 그대로 있어(GRACE) 그 손으로 기어를 누를 수 있고, 그 뒤 게임이 천천히 떼 준다 */
+var RATE={c:3,b:1.4,t:1},GRACE=800,ped={c:{el:$('clutch')}},fingers={},graceT;
+Array.prototype.forEach.call(document.querySelectorAll('#pedals .ped'),function(el){ped[el.dataset.p]={el:el}});
+for(var pk in ped){ped[pk].fill=ped[pk].el.querySelector('i');ped[pk].id=null;ped[pk].v=null}
+function paint(p,v){ped[p].fill.style.height=(v*100).toFixed(1)+'%'}
+function setPed(p,v){ped[p].v=v;send(p+':'+v.toFixed(3));paint(p,v)}
+function press(p,id){
+ var o=ped[p];if(o.id!==null)return false;if(p==='c')clearTimeout(graceT);
+ o.id=id;o.el.classList.add('hold');fingers[id]=p;
+ setPed(p,Math.max(.06,o.v!==null?o.v:S?{c:S.cl,b:S.br,t:S.th}[p]:0));buzz(12);return true}
+function let_(p){var o=ped[p];o.v=null;send(p+':x')}
+function lift(p){var o=ped[p];o.id=null;o.el.classList.remove('hold');if(p==='c'&&o.v>.95)graceT=setTimeout(function(){if(o.id===null&&o.v!==null)let_('c')},GRACE);else let_(p)}
+var lastT=Date.now();
+setInterval(function(){var t=Date.now(),dt=Math.min(.1,(t-lastT)/1000);lastT=t;for(var p in ped){var o=ped[p];if(o.id!==null&&o.v<1)setPed(p,Math.min(1,o.v+RATE[p]*dt))}},30);
+function under(x){var a=ped.b.el.getBoundingClientRect(),b=ped.t.el.getBoundingClientRect();return x>(a.right+b.left)/2?'t':'b'}
+function grab(el,which){
+ el.addEventListener('pointerdown',function(e){e.preventDefault();if(press(which(e),e.pointerId))el.setPointerCapture(e.pointerId)});
+ el.addEventListener('pointermove',function(e){var p=fingers[e.pointerId];if(!p)return;var q=which(e);if(q!==p&&ped[q].id===null){lift(p);press(q,e.pointerId)}});
+ function up(e){var p=fingers[e.pointerId];if(p){delete fingers[e.pointerId];lift(p)}}
+ el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+}
+grab($('pedals'),function(e){return under(e.clientX)});grab(ped.c.el,function(){return 'c'});
+
+/* ── 핸들 ── */
+var wb=$('wbox'),wid=null,wa=0,wdeg=0;
+function ang(e){var r=wb.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*180/Math.PI}
+wb.addEventListener('pointerdown',function(e){if(wid!==null)return;e.preventDefault();wid=e.pointerId;wb.setPointerCapture(wid);wa=ang(e);wdeg=S?S.steer:0;send('s:'+wdeg.toFixed(1))});
+wb.addEventListener('pointermove',function(e){
+ if(e.pointerId!==wid)return;var a=ang(e),d=a-wa;if(d>180)d-=360;if(d<-180)d+=360;wa=a;
+ var L=S?S.lock:900;wdeg=Math.max(-L,Math.min(L,wdeg+d));send('s:'+wdeg.toFixed(1));turn(wdeg)});
+function wup(e){if(e.pointerId===wid){wid=null;send('s:x')}}
+wb.addEventListener('pointerup',wup);wb.addEventListener('pointercancel',wup);
+setInterval(function(){if(wid!==null)send('s:'+wdeg.toFixed(1))},300);
+function turn(d){$('rot').setAttribute('transform','rotate('+d.toFixed(1)+')');var t=Math.abs(d)/360;$('turn').textContent=t<0.02?'핸들 똑바로':'핸들 '+(d<0?'왼쪽 ':'오른쪽 ')+t.toFixed(2)+'바퀴'}
+function release(){clearTimeout(graceT);for(var p in ped){var o=ped[p];o.id=null;o.v=null;o.el.classList.remove('hold')}fingers={};wid=null;quiet();send('x')}
+
+/* ── 계기판 ── */
+function pol(cx,cy,r,a){a=a*Math.PI/180;return (cx+r*Math.cos(a)).toFixed(1)+' '+(cy+r*Math.sin(a)).toFixed(1)}
+var A0=140,A1=400,dialFor='';
+function dial(id,cx,cy,r,max,step,red,unit,div){
+ var h='<path d="M'+pol(cx,cy,r,A0)+' A'+r+' '+r+' 0 1 1 '+pol(cx,cy,r,A1)+'" fill="none" stroke="#3b444b" stroke-width="3"/>';
+ if(red<max)h+='<path d="M'+pol(cx,cy,r,A0+(A1-A0)*red/max)+' A'+r+' '+r+' 0 0 1 '+pol(cx,cy,r,A1)+'" fill="none" stroke="#f2503f" stroke-width="4"/>';
+ for(var v=0;v<=max+0.01;v+=step/2){var a=A0+(A1-A0)*v/max,big=Math.abs(v/step-Math.round(v/step))<0.01;
+  h+='<path d="M'+pol(cx,cy,r-2,a)+' L'+pol(cx,cy,r-(big?11:6),a)+'" stroke="#c9d0d3" stroke-width="'+(big?2:1)+'"/>';
+  if(big){var t=pol(cx,cy,r-21,a).split(' ');h+='<text x="'+t[0]+'" y="'+(+t[1]+4)+'" text-anchor="middle" font-size="11.5">'+(v/div)+'</text>'}}
+ return h+'<path id="'+id+'" d="M-2.2 8 L-1 '+(-(r-9))+' L1 '+(-(r-9))+' L2.2 8Z" fill="#ffb02e"/><circle cx="'+cx+'" cy="'+cy+'" r="7" fill="#59646c"/>'+
+  '<text x="'+cx+'" y="'+(cy+r*0.74)+'" text-anchor="middle" font-size="11" style="fill:#a3adb3">'+unit+'</text>';
+}
+function needle(id,cx,cy,f){$(id).setAttribute('transform','translate('+cx+' '+cy+') rotate('+(A0+90+(A1-A0)*Math.max(0,Math.min(1,f))).toFixed(1)+')')}
+function dials(){
+ var k=S.rmax+'|'+S.hasair+lite;if(k===dialFor)return;dialFor=k;
+ var rm=Math.ceil(S.rmax/500)*500,st=rm>3500?1000:500;dials.rm=rm;
+ $('dsvg').setAttribute('viewBox',lite?'0 0 400 205':'0 0 200 205');
+ $('dsvg').innerHTML=lite?dial('nv',92,98,80,60,10,99,'km/h',1)+dial('nr',308,98,80,rm,st,S.red,'×1000 rpm',1000)+
+  '<text id="dg" x="200" y="84" text-anchor="middle" font-size="58" font-weight="800"></text>'+
+  '<text x="200" y="104" text-anchor="middle" font-size="12" style="fill:#a3adb3">기어</text>'+
+  '<text id="dv" x="92" y="137" text-anchor="middle" font-size="27" font-weight="800"></text>'+air(200)
+  :dial('nr',100,92,84,rm,st,S.red,'',1000)+'<circle cx="100" cy="92" r="46" fill="#1e2327"/>'+
+  '<text id="dv" x="100" y="103" text-anchor="middle" font-size="50" font-weight="800"></text>'+
+  '<text x="100" y="121" text-anchor="middle" font-size="13" style="fill:#a3adb3">km/h</text>'+
+  '<text id="dg" x="100" y="160" text-anchor="middle" font-size="30" font-weight="800" style="fill:#ffb02e"></text>'+air(100);
+}
+function air(x){return S.hasair?'<text id="da" x="'+x+'" y="'+(x>100?172:181)+'" text-anchor="middle" font-size="13"></text><rect x="'+(x-60)+'" y="187" width="120" height="9" rx="2" fill="#3b444b"/><rect id="dab" x="'+(x-60)+'" y="187" width="0" height="9" rx="2"/><path d="M'+(x+6)+' 183v17" stroke="#f1f3f2" stroke-width="1.5"/>':''}
+var gearsFor='';
+function gears(){
+ var k=(S.auto?'a':'m')+S.mg+lite;if(k===gearsFor)return;gearsFor=k;
+ var g=$('gears'),l=S.auto?[['P','slot:0'],['R','slot:1'],['N','slot:2'],['D','slot:3']]:
+  (S.mg>5?[['R',-1],['1',1],['3',3],['5',5],['N',0],['2',2],['4',4],['6',6]]:[['1',1],['3',3],['5',5],['N',0],['2',2],['4',4],['R',-1]]);
+ g.style.gridTemplateColumns='repeat('+(S.auto?(lite?1:2):4)+',minmax(0,1fr))';$('app').classList.toggle('noclutch',!!S.auto);
+ if(!S.auto&&S.mg<=5)l=[['1',1],['3',3],['5',5],['N',0],['2',2],['4',4],['R',-1]];
+ g.innerHTML='';l.forEach(function(x){var b=document.createElement('button');b.textContent=x[0];b.dataset.k=S.auto?x[1]:'gear:'+x[1];b.dataset.g=x[0];if(!S.auto&&S.mg<=5&&x[0]==='N')b.style.gridRow='1 / 3',b.style.gridColumn='4';g.appendChild(b)});
+}
+function plain(s){return (s||'').replace(/<[^>]+>/g,'')}
+function on(l,v){Array.prototype.forEach.call(document.querySelectorAll('[data-l="'+l+'"]'),function(b){b.classList.toggle('on',!!v)})}
+var menuFor='';
+function draw(){
+ var menu=S.st==='menu',over=S.st==='pause'||S.st==='result';
+ show($('menu'),menu);show($('stop'),over);
+ if(menu||over){if(ped.c.v!==null||ped.b.v!==null||ped.t.v!==null)release();quiet()}
+ if(menu){
+  var mk=JSON.stringify([S.lic,S.lics,S.tasks]);
+  if(mk!==menuFor){menuFor=mk;$('mname').textContent='무엇을 연습할까요?';
+   var fill=function(id,a,pre,sel){var d=$(id);d.innerHTML='';a.forEach(function(t,i){var b=document.createElement('button');b.textContent=(pre==='task:'?(i+1)+'. ':'')+t;b.dataset.k=pre+i;if(i===sel)b.className='on';d.appendChild(b)})};
+   fill('lics',S.lics,'lic:',S.lic);fill('tasks',S.tasks,'task:',-1)}
+  return;
+ }
+ if(over){
+  var res=S.st==='result';
+  $('stitle').textContent=res?(S.pass?'합격 ':'불합격 ')+S.score+'점':'일시정지';
+  $('stitle').style.color=res?(S.pass?'var(--green)':'var(--red)'):'';
+  $('stext').textContent=res?S.why:S.name;
+  show($('cont'),!res);show($('again'),!res);show($('reexam'),res);$('again').textContent=S.exam?'시험 처음부터 다시':'현재 과제 다시';
+ }
+ $('score').firstChild.nodeValue=S.score;$('score').style.color=S.score>=90?'':S.score>=80?'var(--amber)':'var(--red)';
+ $('task').textContent=S.task||'';
+ $('info').textContent=plain(S.flash||S.msg||S.info);
+ show($('go'),!!S.wait);
+ dials();gears();
+ if(lite)needle('nv',92,98,S.v/60);needle('nr',lite?308:100,lite?98:92,S.rpm/dials.rm);shake();
+ $('dv').textContent=Math.round(S.v);$('dg').textContent=S.gear;
+ if(S.hasair){$('da').textContent='공기압 '+S.air.toFixed(1)+(S.low?' 부족':' bar');$('dab').setAttribute('width',(120*Math.min(1,S.air/10)).toFixed(1));$('dab').style.fill=S.low?'var(--red)':'var(--blue)'}
+ on('L',(S.L||S.H)&&S.bl);on('R',(S.R||S.H)&&S.bl);on('H',S.H&&S.bl);on('eng',S.eng);on('belt',S.belt);on('park',S.park);on('head',S.head);on('high',S.high);on('wip',S.wip);on('exh',S.exh);
+ $('bexh').disabled=!S.hasexh;$('bexh').style.opacity=S.hasexh?'':.3;
+ Array.prototype.forEach.call($('gears').children,function(b){b.classList.toggle('on',b.dataset.g===S.gear)});
+ show(ped.c.el,!S.auto);
+ var u=ped.c.el.querySelector('u');u.style.bottom=S.b0*100+'%';u.style.height=(S.b1-S.b0)*100+'%';
+ if(ped.c.v===null)paint('c',S.cl);if(ped.b.v===null)paint('b',S.br);if(ped.t.v===null)paint('t',S.th);
+ if(wid===null)turn(S.steer);
+}
+setVib(vibOn);setLite(lite);connect();
+setInterval(function(){if(Date.now()-last>600&&(vibA||vibT))quiet()},300);
+})();
+</script>
+</body>
+</html>

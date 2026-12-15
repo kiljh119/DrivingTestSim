@@ -1,0 +1,379 @@
+using UnityEngine;
+
+namespace BusSim
+{
+    /// <summary>
+    /// 진입점. 어떤 씬이든 Play 를 누르면 자동으로 생성되어 코스·차량·카메라·UI를 전부 코드로 만든다.
+    /// 메뉴에서 5종 면허(1종 대형, 1종 보통 수동/자동, 2종 보통 수동/자동)를 실시간으로 전환할 수 있다.
+    /// </summary>
+    public class SimRoot : MonoBehaviour
+    {
+        public enum State { Menu, Driving, Paused, Result }
+
+        static bool booted;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { booted = false; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (booted) return;
+            booted = true;
+            var go = new GameObject("BusLicenseSim");
+            DontDestroyOnLoad(go);
+            go.AddComponent<SimRoot>();
+        }
+
+        public State St;
+        public LicenseKind License = LicenseKind.Class1Large;
+        public bool ExamMode;
+        public bool AwaitOrder;
+        public bool ShowHelp;
+        public bool ShowPhone;
+        public CourseData Course;
+        public BusController Bus;
+        public ExamManager Exam;
+        public CameraRig Rig;
+        public Sfx Sfx;
+        public string BusMsg = "";
+        public float BusMsgT;
+
+        Hud hud;
+        Vector2 prepPos;
+        ReflectionProbe reflection;
+        GameObject worldHolder;
+
+        void Awake()
+        {
+            Application.targetFrameRate = 120;
+            DisableSceneDefaults();
+            MeshKit.Font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "NanumGothic", "Gulim", "Arial" }, 32);
+            SetupLighting();
+
+            Sfx = gameObject.AddComponent<Sfx>();
+            Sfx.Init();
+
+            Exam = new ExamManager { Sfx = Sfx };
+            Exam.OnFinished = () => { St = State.Result; if (Bus != null) Bus.InputEnabled = false; };
+
+            BuildWorld(License, true);
+
+            GamePad.OnConnection += PadChanged;
+            hud = new Hud(this);
+            St = State.Menu;
+            PhoneDash.AutoStart();
+        }
+
+        public void SetLicense(LicenseKind kind)
+        {
+            if (kind == License && Course != null && Bus != null) return;
+            Exam.Stop();
+            Sfx.StopVoice();
+            License = kind;
+            BuildWorld(kind, false);
+            Rig.CurrentMode = CameraRig.Mode.Overview;
+            St = State.Menu;
+            BusMsg = LicenseSpec.TabName(kind) + " 모드로 전환되었습니다";
+            BusMsgT = 3.0f;
+        }
+
+        void BuildWorld(LicenseKind kind, bool firstInit)
+        {
+            if (worldHolder != null) Destroy(worldHolder);
+            worldHolder = new GameObject("World_" + kind);
+            worldHolder.transform.SetParent(transform, false);
+
+            Course = CourseBuilder.Build(worldHolder.transform, kind);
+
+            var busGo = new GameObject("Vehicle_" + kind);
+            busGo.transform.SetParent(worldHolder.transform, false);
+            Bus = busGo.AddComponent<BusController>();
+            Bus.Spec = LicenseSpec.MakeVehicleSpec(kind);
+            Bus.Course = Course;
+            Bus.Sfx = Sfx;
+            Sfx.SetEngineType(Bus.Spec.GasolineEngine);
+
+            var visual = busGo.AddComponent<BusVisual>();
+            visual.Build(Bus);
+            Course.Emergency.Lamps = visual.AlarmLamps;
+            Course.Emergency.OnMat = MeshKit.Unlit(new Color(1f, 0.12f, 0.05f));
+            Course.Emergency.OffMat = MeshKit.Lit(new Color(0.5f, 0.05f, 0.04f), 0.6f);
+
+            Bus.ResetTo(Course.StartPose, false, false, Bus.Spec.HasAirBrake ? 4.5f : 8f);
+            Bus.InputEnabled = false;
+            Bus.OnMessage += s => { BusMsg = s; BusMsgT = 3.5f; };
+
+            if (firstInit)
+            {
+                Rig = gameObject.AddComponent<CameraRig>();
+                Rig.Init(Bus, Course);
+                Rig.CurrentMode = CameraRig.Mode.Overview;
+            }
+            else
+            {
+                Rig.AttachVehicle(Bus, Course);
+            }
+            visual.SetMirrorTextures(Rig.LeftRT, Rig.RightRT);
+
+            Exam.C = Course;
+            Exam.Bus = Bus;
+            foreach (var t in Course.Tasks) t.Reset();
+            Course.Emergency.Reset();
+
+            if (reflection != null)
+            {
+                reflection.transform.position = Course.Center + Vector3.up * 6f;
+                reflection.RenderProbe();
+            }
+        }
+
+        void OnDestroy() { GamePad.OnConnection -= PadChanged; Haptics.Stop(); PhoneDash.Stop(false); }
+        void OnApplicationFocus(bool on) { if (!on) Haptics.Stop(); }
+        void OnApplicationPause(bool on) { if (on) Haptics.Stop(); }
+
+        void PadChanged(bool on)
+        {
+            BusMsg = on ? GamePad.Name + " 연결됨 — 안내를 패드 버튼으로 표시합니다" : "패드 연결이 끊겼습니다 — 안내를 키보드로 표시합니다";
+            BusMsgT = 4f;
+        }
+
+        static void DisableSceneDefaults()
+        {
+            foreach (var c in Camera.allCameras) c.gameObject.SetActive(false);
+            var dl = GameObject.Find("Directional Light");
+            if (dl != null) dl.SetActive(false);
+        }
+
+        void SetupLighting()
+        {
+            var sun = new GameObject("Sun");
+            sun.transform.SetParent(transform, false);
+            sun.transform.rotation = Quaternion.Euler(38f, -32f, 0f);
+            var l = sun.AddComponent<Light>();
+            l.type = LightType.Directional;
+            l.intensity = MeshKit.IsSRP ? 1.6f : 1.1f;
+            l.color = new Color(1f, 0.97f, 0.92f);
+            l.shadows = LightShadows.Soft;
+            l.shadowStrength = 0.82f;
+            l.shadowBias = 0.03f;
+            l.shadowNormalBias = 0.25f;
+            QualitySettings.shadowDistance = 110f;
+            QualitySettings.shadowCascades = 4;
+            QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+            QualitySettings.antiAliasing = 4;
+            QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            QualitySettings.realtimeReflectionProbes = true;
+            var skyShader = Shader.Find("Skybox/Procedural");
+            if (skyShader != null)
+            {
+                var sky = new Material(skyShader);
+                sky.SetFloat("_SunSize", 0.03f);
+                sky.SetFloat("_AtmosphereThickness", 0.72f);
+                sky.SetFloat("_Exposure", 1.45f);
+                sky.SetColor("_SkyTint", new Color(0.45f, 0.5f, 0.55f));
+                sky.SetColor("_GroundColor", new Color(0.55f, 0.6f, 0.62f));
+                RenderSettings.skybox = sky;
+            }
+            var pg = new GameObject("Reflection");
+            pg.transform.SetParent(transform, false);
+            pg.transform.position = new Vector3(70f, 6f, 46f);
+            var probe = pg.AddComponent<ReflectionProbe>();
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
+            probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting;
+            probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            probe.size = Vector3.one * 2000f;
+            probe.farClipPlane = 1500f;
+            reflection = probe;
+            RenderSettings.sun = l;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.55f, 0.6f, 0.68f);
+            RenderSettings.ambientEquatorColor = new Color(0.45f, 0.47f, 0.48f);
+            RenderSettings.ambientGroundColor = new Color(0.25f, 0.26f, 0.22f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = 0.0011f;
+            RenderSettings.fogColor = new Color(0.72f, 0.8f, 0.88f);
+        }
+
+        // ───────────────────── 상태 전환 ─────────────────────
+        public void StartExam()
+        {
+            ExamMode = true;
+            Exam.Stop();
+            foreach (var t in Course.Tasks) t.Reset();
+            Course.Emergency.Reset();
+            Exam.CurIndex = 0;
+            Exam.Score = 100;
+            Exam.Log.Clear();
+            Exam.FlashTimer = 0f;
+            Sfx.Say("ready", true);
+            Exam.Finished = Exam.Failed = false;
+            Bus.ResetTo(Course.StartPose, false, false, Bus.Spec.HasAirBrake ? 4.5f : 8f);
+            Bus.InputEnabled = true;
+            prepPos = Bus.Pos;
+            AwaitOrder = true;
+            Rig.CurrentMode = CameraRig.Mode.Driver;
+            St = State.Driving;
+            ShowHelp = false;
+        }
+
+        public void StartPractice(int index)
+        {
+            ExamMode = false;
+            var t = index < Course.Tasks.Count ? Course.Tasks[index] : Course.Emergency; // 마지막 번호 = 돌발 연습
+            Bus.ResetTo(t.Spawn, true, true, 8f);
+            Bus.InputEnabled = true;
+            AwaitOrder = false;
+            Sfx.StopVoice();
+            Exam.Begin(false, index);
+            Rig.CurrentMode = CameraRig.Mode.Driver;
+            St = State.Driving;
+            ShowHelp = false;
+            Exam.Flash("연습: " + t.Name);
+        }
+
+        public void Resume() { St = State.Driving; ShowHelp = false; }
+
+        /// <summary>시험은 처음부터, 연습은 현재 과제부터 다시.</summary>
+        public void Retry()
+        {
+            if (ExamMode) StartExam();
+            else StartPractice(Course.Emergency.Active ? Course.Tasks.Count : Mathf.Clamp(Exam.CurIndex, 0, Course.Tasks.Count - 1));
+        }
+
+        public void GoMenu()
+        {
+            Exam.Stop();
+            Sfx.StopVoice();
+            Bus.InputEnabled = false;
+            Rig.CurrentMode = CameraRig.Mode.Overview;
+            St = State.Menu;
+        }
+
+        static int winW = 1600, winH = 900;
+
+        /// <summary>전체 화면 ↔ 창. 창으로 돌아오면 이전 창 크기를 되살린다.</summary>
+        public void ToggleFullscreen()
+        {
+            if (Screen.fullScreen) Screen.SetResolution(winW, winH, FullScreenMode.Windowed);
+            else
+            {
+                winW = Screen.width; winH = Screen.height;
+                var d = Screen.currentResolution;
+                Screen.SetResolution(d.width, d.height, FullScreenMode.FullScreenWindow);
+            }
+        }
+
+        public void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        void BeginOrder()
+        {
+            AwaitOrder = false;
+            Exam.Begin(true, 0);
+            if (LicenseSpec.IsRegular(License))
+            {
+                Sfx.Say("dev_begin", true);
+                Exam.Flash("운전장치 조작 시험 시작! 음성 안내에 따라 조작하세요");
+            }
+            else
+            {
+                Sfx.Say("go", true);
+                Exam.Flash("출발지시! 20초 이내에 출발하세요");
+            }
+        }
+
+        // ───────────────────── 루프 ─────────────────────
+        void Update()
+        {
+            PhoneDash.Poll();
+            PhoneMenu();
+            Tick();
+            Haptics.Tick(Bus, St == State.Driving, Time.unscaledDeltaTime);
+            PhoneDash.Publish(this);
+        }
+
+        /// <summary>폰·아이패드 화면의 진행 단추(시험 시작, 과제 고르기 …).</summary>
+        void PhoneMenu()
+        {
+            int n;
+            if (PhoneDash.Take("lic:", out n) && St == State.Menu && n >= 0 && n < 5) SetLicense((LicenseKind)n);
+            if (PhoneDash.Take("task:", out n) && St == State.Menu && n >= 0 && n <= Course.Tasks.Count) { ShowPhone = false; StartPractice(n); }
+            if (PhoneDash.Take("exam") && (St == State.Menu || St == State.Result)) { ShowPhone = false; StartExam(); }
+            if (PhoneDash.Take("menu") && St != State.Menu) GoMenu();
+            if (PhoneDash.Take("retry") && (St == State.Driving || St == State.Paused)) Retry();
+            if (PhoneDash.Take("pause")) { if (St == State.Paused) Resume(); else if (St == State.Driving) St = State.Paused; }
+        }
+
+        void Tick()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            // 메뉴·일시정지에서는 화면을 절반만 그려 그래픽카드 부하(이어폰 단자로 새는 전기 잡음의 흔한 원인)를 줄인다
+            int vs = St == State.Driving ? 1 : 2;
+            if (QualitySettings.vSyncCount != vs) QualitySettings.vSyncCount = vs;
+            GamePad.Poll();
+            if (GameInput.Down(K.F11)) ToggleFullscreen();
+            if (GameInput.Down(K.F1)) ShowHelp = !ShowHelp;
+            else if (ShowHelp && (GamePad.Pressed(Pad.East) || GamePad.Pressed(Pad.Start))) { ShowHelp = false; return; }
+            if (ShowPhone && (GameInput.Down(K.Escape) || GamePad.Pressed(Pad.East))) ShowPhone = false;
+            hud.Navigate();
+            if (St == State.Paused)
+            {
+                if (GameInput.Down(K.Escape) || (!ShowHelp && (GamePad.Pressed(Pad.East) || GamePad.Pressed(Pad.Start)))) Resume();
+                Sfx.UpdateEngine(false, 0f, 0f);
+                Sfx.SetAlarm(false, false);
+                return;
+            }
+
+            if (St == State.Driving)
+            {
+                if (GameInput.Down(K.Escape)) { GoMenu(); return; }
+                if (GameInput.Down(K.Backspace)) { Retry(); return; }
+                if (GamePad.Pressed(Pad.Back) || (GamePad.Pressed(Pad.Start) && !AwaitOrder)) { St = State.Paused; return; }
+                Rig.HandleInput();
+                Bus.HandleInput(dt);
+                Bus.Simulate(dt);
+
+                if (AwaitOrder)
+                {
+                    if (GameInput.Down(K.Enter) || PhoneDash.Take("start") || GamePad.Pressed(Pad.Start))
+                    {
+                        if (!Bus.Belt) { BusMsg = "안전벨트(" + (GamePad.Active ? GamePad.North : "B") + ")를 먼저 착용하세요"; BusMsgT = 3f; }
+                        else if (LicenseSpec.IsRegular(License) && !Bus.EngineOn) { BusMsg = "시동(" + (GamePad.Active ? GamePad.West : "I") + ")을 먼저 거세요"; BusMsgT = 3f; }
+                        else BeginOrder();
+                    }
+                    else if ((Bus.Pos - prepPos).magnitude > 0.5f)
+                    {
+                        BeginOrder();
+                    }
+                }
+                Exam.Tick(dt);
+            }
+            else
+            {
+                if (St == State.Result && (GameInput.Down(K.Escape) || GamePad.Pressed(Pad.East))) GoMenu();
+                Bus.HandleInput(dt);
+                Bus.Simulate(dt);
+                Exam.Tick(dt);
+            }
+
+            if (BusMsgT > 0f) BusMsgT -= dt;
+
+            bool siren = Course.Emergency.Active && Course.Emergency.SirenOn;
+            Sfx.UpdateEngine(Bus.EngineOn && St != State.Menu, Bus.Rpm, Bus.Throttle); // 메뉴에서는 조용하게
+            Sfx.SetAlarm(St == State.Driving && Bus.EngineOn && Bus.LowAir, siren && St == State.Driving);
+        }
+
+        void OnGUI()
+        {
+            if (hud != null) hud.Draw();
+        }
+    }
+}

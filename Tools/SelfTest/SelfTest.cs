@@ -1,0 +1,525 @@
+using System.Collections; using System.Collections.Generic; using System.IO; using UnityEngine; using BusSim;
+/// <summary>스피커로 나가는 최종 소리를 그대로 모은다.</summary>
+public class AudioTap : MonoBehaviour
+{
+    public readonly List<float> Buf = new List<float>(); public int Ch = 2;
+    void OnAudioFilterRead(float[] d, int ch) { lock (Buf) { Ch = ch; Buf.AddRange(d); } }
+    public float[] Take() { lock (Buf) { var a = Buf.ToArray(); Buf.Clear(); return a; } }
+}
+public class SelfTest : MonoBehaviour
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Go() { var g = new GameObject("SelfTest"); DontDestroyOnLoad(g); g.AddComponent<SelfTest>(); }
+    SimRoot R; BusController B; ExamManager X; CourseData C; string dir; StreamWriter log; const float DT = .01f;
+    const float N = 0, E = Mathf.PI / 2, S = Mathf.PI, W = -Mathf.PI / 2;
+    int emCount; string lastVoice = "";
+    void L(string s) { log.WriteLine(s); log.Flush(); }
+    void Bind() { B = R.Bus; X = R.Exam; C = R.Course; }
+    void Switch(LicenseKind k) { R.SetLicense(k); Bind(); }
+    IEnumerator Shot(string n, int frames = 4) { Hold(); for (int i = 0; i < frames; i++) yield return null; ScreenCapture.CaptureScreenshot(dir + "/" + n + ".png"); yield return null; yield return null; }
+    IEnumerator Both(string n) { R.Rig.CurrentMode = CameraRig.Mode.Driver; yield return Shot(n + "_d"); R.Rig.CurrentMode = CameraRig.Mode.Chase; yield return new WaitForSeconds(.9f); yield return Shot(n + "_c"); R.Rig.CurrentMode = CameraRig.Mode.Driver; }
+    void Hold() { B.Speed = 0; B.BrakePedal = 1f; B.BrakeApplied = 1f; B.Throttle = 0; B.ClutchPedal = B.Spec.AutoTransmission ? 0 : 1; }
+    void Wait(float sec) { for (float t = 0; t < sec; t += DT) { Hold(); B.Simulate(DT); X.Tick(DT); } }
+    float Step(float steer, float v)
+    {
+        if (B.Spec.AutoTransmission) { B.AutoSlot = v < 0 ? 1 : 3; B.ClutchPedal = 0; B.Throttle = 0; }
+        else B.ClutchPedal = 1;
+        B.BrakePedal = 0f; B.BrakeApplied = 0f;
+        B.SteerWheelDeg = steer * B.Spec.SteeringLock; B.Speed = v; B.ParkingBrake = false; var p = B.Pos; B.Simulate(DT); X.Tick(DT);
+        if (C.Emergency.SirenOn) { emCount++; L($"  siren at {B.Pos}"); Wait(1f); B.Hazard = true; Wait(4f); B.Hazard = false; }
+        return (B.Pos - p).magnitude;
+    }
+    bool Follow(float x, float y, float h, System.Func<bool> stop, float v = 4f)
+    {
+        var f = new Frame(new Vector2(x, y), h); int g = 0;
+        while (!stop() && g++ < 20000)
+        {
+            float ld = B.Spec.Style == VehicleStyle.Bus ? 6f : 4.5f;
+            Vector2 t = f.W(0, f.S(B.Pos) + ld) - B.Pos;
+            float al = Mathf.DeltaAngle(B.Heading * Mathf.Rad2Deg, Mathf.Atan2(t.x, t.y) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            Step(Mathf.Clamp(Mathf.Atan(2 * B.Spec.Wheelbase * Mathf.Sin(al) / t.magnitude) * Mathf.Rad2Deg / B.Spec.MaxWheelAngle, -1, 1), v);
+        }
+        if (g >= 20000) L("  FOLLOW TIMEOUT"); return g < 20000;
+    }
+    float Fx => B.FrontBumper.x; float Fy => B.FrontBumper.y;
+
+    // ---- hybrid A* ----
+    struct Nd { public Vector2 p; public float h, g; public int par, st, dir; }
+    static readonly float[] ST = { -1, -.7f, -.45f, -.2f, 0, .2f, .45f, .7f, 1 };
+    static readonly float[] WX = new float[4], WZ = new float[4], HWd = new float[4];
+    void Arc(ref Vector2 p, ref float h, float st, float d) { float k = Mathf.Tan(st * B.Spec.MaxWheelAngle * Mathf.Deg2Rad) / B.Spec.Wheelbase, dh = d * k; float c = Mathf.Abs(dh) < 1e-5f ? d : 2f * Mathf.Sin(dh / 2) / k; p += Geo.Fwd(h + dh / 2) * c; h += dh; }
+    bool Free(Vector2 p, float h, float m)
+    {
+        Vector2 f = Geo.Fwd(h), r = Geo.Right(h);
+        float curbPad = LicenseSpec.IsRegular(C.License) ? -0.04f : 0f;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 w = p + r * WX[i] + f * WZ[i];
+            if (!C.OnRoad(w, 0f)) return false;
+            if (curbPad < 0f && (Geo.DistToPolyline(w, C.Pavement.Poly, true) < 0.05f)) return false;
+            if (curbPad < 0f) foreach (var isl in C.Islands) if (Geo.InRect(isl.Bounds, w, 0.2f) && Geo.DistToPolyline(w, isl.Poly, true) < 0.05f) return false;
+            foreach (var l in C.Lines) if (l.Kind != LineKind.Confirm && Geo.InRect(l.Bounds, w, 1f) && l.Dist(w) < (l.Kind == LineKind.Center && curbPad == 0f ? 0.13f : l.Width / 2 + HWd[i] + m)) return false; // 대형은 바퀴 중심이 중앙선을 넘지만 않으면 된다
+        }
+        var s = B.Spec;
+        Vector2 bc = p + f * ((s.Wheelbase + s.FrontOverhang - s.RearOverhang) * 0.5f);
+        Vector2 push; string hit;
+        if (C.ResolveStructureCollision(bc, r, f, s.Width * 0.5f + 0.04f, s.Length * 0.5f + 0.04f, out push, out hit)) return false;
+        return true;
+    }
+    bool Plan(string name, float gx, float gy, float gh, float tolLat = .25f, float tolLong = .6f, float tolDeg = 4, float m = .05f, float v = 2.5f, bool allowRev = false, float step = .5f)
+    {
+        var s = B.Spec; WX[0] = -s.FrontTrack / 2; WX[1] = s.FrontTrack / 2; WX[2] = -s.RearTrack / 2; WX[3] = s.RearTrack / 2; WZ[0] = WZ[1] = s.Wheelbase; WZ[2] = WZ[3] = 0; HWd[0] = HWd[1] = s.FrontTireHalf; HWd[2] = HWd[3] = s.RearTireHalf;
+        var t0 = System.Diagnostics.Stopwatch.StartNew(); Vector2 gp = new Vector2(gx, gy); var gf = new Frame(gp, gh);
+        var nodes = new List<Nd>(); var hk = new List<float>(); var hv = new List<int>(); var closed = new HashSet<long>();
+        void Push(float k, int vv) { hk.Add(k); hv.Add(vv); int i = hk.Count - 1; while (i > 0) { int q = (i - 1) / 2; if (hk[q] <= hk[i]) break; (hk[q], hk[i]) = (hk[i], hk[q]); (hv[q], hv[i]) = (hv[i], hv[q]); i = q; } }
+        int Pop() { int top = hv[0], n = hk.Count - 1; hk[0] = hk[n]; hv[0] = hv[n]; hk.RemoveAt(n); hv.RemoveAt(n); int i = 0; while (true) { int a = 2 * i + 1, b = a + 1, q = i; if (a < n && hk[a] < hk[q]) q = a; if (b < n && hk[b] < hk[q]) q = b; if (q == i) break; (hk[q], hk[i]) = (hk[i], hk[q]); (hv[q], hv[i]) = (hv[i], hv[q]); i = q; } return top; }
+        float rTurn = s.Wheelbase / Mathf.Tan(s.MaxWheelAngle * Mathf.Deg2Rad);
+        float Hh(Vector2 p, float h) => 1.3f * Mathf.Max((p - gp).magnitude, Mathf.Abs(Mathf.DeltaAngle(h * 57.2958f, gh * 57.2958f)) / 57.2958f * rTurn);
+        nodes.Add(new Nd { p = B.Pos, h = B.Heading, par = -1, dir = 1, st = 4 }); Push(0, 0); int found = -1;
+        if (!Free(B.Pos, B.Heading, m)) L($"  ({name}: start pose not free with margin)");
+        while (hk.Count > 0 && nodes.Count < 4000000)
+        {
+            int i = Pop(); var n = nodes[i]; float hd = Mathf.Repeat(n.h * 57.2958f, 360f);
+            long key = (long)Mathf.RoundToInt(n.p.x * 5) * 4000003L + (long)Mathf.RoundToInt(n.p.y * 5) * 1009L + Mathf.RoundToInt(hd / 4) % 90; key = key * 2 + (n.dir > 0 ? 1 : 0);
+            bool goal = Mathf.Abs(gf.X(n.p)) <= tolLat && Mathf.Abs(gf.S(n.p)) <= tolLong && Mathf.Abs(Mathf.DeltaAngle(hd, gh * 57.2958f)) <= tolDeg;
+            if (goal) { found = i; break; }
+            if (!closed.Add(key)) continue;
+            for (int d = 1; d >= (allowRev ? -1 : 1); d -= 2) for (int k = 0; k < ST.Length; k++)
+            {
+                Vector2 p = n.p; float h = n.h; bool ok = true;
+                for (int q = 0; q < 2 && ok; q++) { Arc(ref p, ref h, ST[k], d * step / 2); ok = Free(p, h, m); }
+                if (!ok) continue;
+                float g = n.g + step * (d < 0 ? 1.3f : 1f) + Mathf.Abs(ST[k] - ST[n.st]) * .25f + Mathf.Abs(ST[k]) * .03f + (d != n.dir ? 3f : 0);
+                nodes.Add(new Nd { p = p, h = h, g = g, par = i, st = k, dir = d }); Push(g + Hh(p, h), nodes.Count - 1);
+            }
+        }
+        if (found < 0) { L($"PLAN {name}: NO PATH nodes {nodes.Count} {t0.ElapsedMilliseconds}ms from {B.Pos} {B.Heading * 57.3f:0}"); return false; }
+        var path = new List<Nd>(); for (int i = found; nodes[i].par >= 0; i = nodes[i].par) path.Add(nodes[i]); path.Reverse();
+        int sw = 0; for (int i = 1; i < path.Count; i++) if (path[i].dir != path[i - 1].dir) sw++;
+        foreach (var n in path)
+        {
+            if (n.dir < 0 && B.Gear > 0) { Wait(.3f); B.ForceDriveGear(-1); } else if (n.dir > 0 && B.Gear < 0) { Wait(.3f); B.ForceDriveGear(1); }
+            float go = 0; int gi = 0; while (go < step - 1e-4f && gi++ < 3000) go += Step(ST[n.st], n.dir * Mathf.Min(v, (step - go) / DT + .01f));
+        }
+        if (B.Gear < 0) { Wait(.3f); B.ForceDriveGear(1); }
+        L($"PLAN {name}: ok len {path.Count * step:0.0}m dirchanges {sw} nodes {nodes.Count} {t0.ElapsedMilliseconds}ms end err {(B.Pos - nodes[found].p).magnitude * 100:0.0}cm score {X.Score} task {X.CurIndex + 1} t={X.TotalTime:0}");
+        return true;
+    }
+    void Green(int axis) { int g = 0; while ((C.Signal.State(axis) != Signal.Green || C.Signal.Remaining(axis) < 8) && g++ < 2000) Wait(.05f); }
+    void P(string w) { L($"{w}: pos {B.Pos} h {B.Heading * 57.3f:0} score {X.Score} task {X.CurIndex + 1} active {(X.Current != null && X.Current.Active)} running {X.Running} t={X.TotalTime:0}"); }
+
+    // ---- virtual pad tests ----
+    PadState V; void Put() { GamePad.Simulated = V; }
+    IEnumerator Tap(Pad b) { V.Buttons |= b; Put(); yield return null; yield return null; V.Buttons &= ~b; Put(); yield return null; yield return null; }
+    IEnumerator ComboTap(Pad hold, Pad tap) { V.Buttons |= hold; Put(); yield return null; V.Buttons |= tap; Put(); yield return null; yield return null; V.Buttons &= ~tap; Put(); yield return null; V.Buttons &= ~hold; Put(); yield return null; }
+    IEnumerator Fr(float sec) { for (float t = 0; t < sec; t += Time.deltaTime) yield return null; }
+    float laneH; Vector2 laneP;
+    void Steer() { var f = new Frame(laneP, laneH); Vector2 t = f.W(0, f.S(B.Pos) + (B.Spec.Style == VehicleStyle.Bus ? 7f : 5f)) - B.Pos; float al = Mathf.DeltaAngle(B.Heading * 57.2958f, Mathf.Atan2(t.x, t.y) * 57.2958f) / 57.2958f; float want = Mathf.Clamp(Mathf.Atan(2 * B.Spec.Wheelbase * Mathf.Sin(al) / t.magnitude) * 57.2958f / B.Spec.MaxWheelAngle, -1, 1) * 900f; float e = Mathf.Clamp((want - B.SteerWheelDeg) / 60f, -1, 1); V.LX = Mathf.Abs(e) < .05f ? 0 : Mathf.Sign(e) * Mathf.Pow(Mathf.Abs(e), 1 / 1.7f); }
+    IEnumerator Drive(System.Func<bool> until, float kmh, float clutch = 0) { float t = 0; while (!until() && t < 60) { Steer(); V.RY = B.Spec.AutoTransmission ? 0 : -clutch; float d = kmh - B.Speed * 3.6f; V.RT = Mathf.Clamp(d * .12f, 0, .8f); V.LT = d < -2 ? Mathf.Clamp(-d * .05f, 0, .5f) : 0; Put(); t += Time.deltaTime; yield return null; } if (t >= 60) L("  PAD TIMEOUT"); }
+    IEnumerator Stop(float brake) { V.RT = 0; V.RY = B.Spec.AutoTransmission ? 0 : -1; V.LT = brake; float t = 0; while (Mathf.Abs(B.Speed) > .005f && t < 20) { Steer(); Put(); t += Time.deltaTime; yield return null; } V.LX = 0; Put(); }
+    IEnumerator Creep(float gas) { V.LT = 0; V.RT = gas; if (!B.Spec.AutoTransmission) { for (float c = 1; c > 0; c -= Time.deltaTime * .28f) { V.RY = -c; Steer(); Put(); yield return null; } V.RY = 0; } else { yield return Fr(1.0f); } Put(); }
+    void PS(string w) { string s = $"PAD {w}: lic {R.License} state {R.St} score {X.Score} task {X.CurIndex + 1} engine {B.EngineOn} gear {B.GearName}({B.Gear}) v {B.SpeedKmh:0.0} front {B.FrontBumper} belt {B.Belt} P {B.ParkingBrake} ste {B.SteerWheelDeg:0}"; foreach (var e in X.Log) s += $" | {e.Points} {e.Text}"; L(s); }
+
+    IEnumerator PadTest()
+    {
+        Application.targetFrameRate = -1; Time.captureDeltaTime = 1 / 60f;
+        Switch(LicenseKind.Class1Large);
+        V = default(PadState); Put(); R.GoMenu(); yield return Fr(.3f);
+        yield return Tap(Pad.Down); yield return Shot2("pad_menu"); yield return Tap(Pad.Up); yield return Tap(Pad.South); yield return Fr(.3f); PS("menu A");
+        yield return Shot2("pad_prep"); V.Buttons = Pad.LB; Put(); yield return Fr(.5f); yield return Tap(Pad.West); yield return Tap(Pad.North); yield return Fr(8); PS("started");
+        yield return Tap(Pad.Start); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.Left); yield return Tap(Pad.South); PS("in gear");
+        laneP = new Vector2(0, 2.3f); laneH = E; V.Buttons = 0; V.RY = -1; Put(); yield return Creep(0); PS("moving off");
+        yield return Drive(() => Fx > 36, 8); if (B.LeftSignal) yield return Tap(Pad.Left); yield return Drive(() => Fx > 45, 8); yield return Drive(() => Fx > 48.2f, 5, 0); yield return Stop(.35f); yield return Fr(1); PS("crosswalk stop");
+        yield return Tap(Pad.Start); yield return Fr(.3f); PS("paused"); yield return Shot2("pad_pause"); float tt = X.TotalTime; yield return Fr(1); L($"PAD pause clock moved {X.TotalTime - tt:0.00}"); yield return Tap(Pad.Down); yield return Tap(Pad.Down); yield return Tap(Pad.South); L("PAD help open " + R.ShowHelp); yield return Shot2("pad_help"); yield return Tap(Pad.East); L($"PAD help open {R.ShowHelp} state {R.St}"); yield return Tap(Pad.East); PS("resumed");
+        yield return Creep(.15f); yield return Drive(() => Fx > 72.5f, 12); yield return Stop(.5f); yield return Tap(Pad.South); V.LT = 0; Put(); yield return Fr(3.5f); PS("hill stopped, P on");
+        var hp = B.Pos; V.RT = .45f; for (float c = 1; c > .58f; c -= Time.deltaTime * .5f) { V.RY = -c; Put(); yield return null; } yield return Fr(.4f); L($"PAD biting rpm {B.Rpm:0} clutch {B.ClutchPedal:0.00}"); yield return Tap(Pad.South); float back = 0; for (float c = .58f; c > 0; c -= Time.deltaTime * .2f) { V.RY = -c; Steer(); Put(); back = Mathf.Min(back, B.Pos.x - hp.x); yield return null; } V.RY = 0; Put(); L($"PAD hill rollback {-back * 100:0}cm");
+        yield return Drive(() => B.Pos.x > 122, 12); PS("after hill"); yield return Stop(.6f); V.LT = 0; V.RY = 0; Put();
+        // gear change task with the pad
+        R.StartPractice(10); yield return Fr(.3f); laneP = new Vector2(0, 91); laneH = W; V.Buttons = Pad.LB; Put(); yield return Fr(.5f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.South); V.Buttons = 0; V.RY = -1; Put(); yield return Creep(.2f);
+        yield return Drive(() => Fx < 97, 17); V.Buttons = Pad.LB; V.RT = 0; Put(); yield return Fr(.35f); yield return Tap(Pad.Up); V.Buttons = 0; V.RY = -.8f; Put(); for (float c = .8f; c > 0; c -= Time.deltaTime * 1.2f) { V.RY = -c; V.RT = .5f; Steer(); Put(); yield return null; } V.RY = 0; PS("third");
+        yield return Drive(() => Fx < 60, 23); V.RT = 0; V.RY = -1; V.LT = .4f; Put(); yield return Fr(.5f); yield return Tap(Pad.Down); V.LT = 0; Put(); yield return Creep(.1f); yield return Drive(() => B.Pos.x < 40, 12); PS("after gear task"); yield return Stop(.6f);
+        // emergency
+        R.StartPractice(C.Tasks.Count); yield return Fr(.3f); var sp = B.Heading; laneP = B.Pos; laneH = sp; V.RY = 0; V.Buttons = Pad.LB; Put(); yield return Fr(.5f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.South); V.Buttons = 0; V.RY = -1; Put(); yield return Creep(.1f); yield return Drive(() => C.Emergency.SirenOn, 10); yield return Stop(.9f); yield return Tap(Pad.East); PS("emergency"); yield return Fr(5); yield return Tap(Pad.East); yield return Creep(.1f); yield return Fr(2); PS("emergency done");
+
+        // ---- 2종 보통 자동(승용차) 패드 시험: P->D 시프트락, RB+X/Y/A 등화·와이퍼, 크리프 출발, 경사로 ----
+        Switch(LicenseKind.Class2Auto);
+        V = default(PadState); Put(); R.StartPractice(1); yield return Fr(.3f); // 출발 연습
+        yield return ComboTap(Pad.RB, Pad.West); yield return ComboTap(Pad.RB, Pad.North); yield return ComboTap(Pad.RB, Pad.South);
+        L($"PAD C2Auto combos: head {B.Headlight} high {B.HighBeam} wiper {B.Wiper}");
+        yield return ComboTap(Pad.RB, Pad.West); yield return ComboTap(Pad.RB, Pad.South);
+        // 브레이크 안 밟고 P->R 시도하면 시프트락으로 P 유지, LT 밟고 십자키 ↑ 3번이면 D단 진입
+        yield return Tap(Pad.Up); L($"PAD shiftlock without brake: slot {B.GearName}");
+        V.LT = 0.8f; Put(); yield return Fr(.3f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.Up);
+        L($"PAD shifted with brake: slot {B.GearName}");
+        yield return Tap(Pad.Left); yield return Tap(Pad.South); // 좌깜빡이 + 사이드 해제
+        laneP = new Vector2(0, 3.0f); laneH = E;
+        V.LT = 0f; V.RT = 0f; Put(); yield return Fr(2.0f); L($"PAD auto creep speed {B.SpeedKmh:0.0}km/h");
+        yield return Drive(() => Fx > 28f, 12); if (B.LeftSignal) yield return Tap(Pad.Left);
+        yield return Drive(() => Fx > 40.3f, 6); yield return Stop(.5f); yield return Fr(1.0f); PS("C2Auto stop before hill");
+        yield return Drive(() => Fx > 61.5f, 13); yield return Stop(.6f); yield return Fr(3.5f);
+        var ahp = B.Pos; V.LT = 0f; V.RT = 0.45f; Put(); float aback = 0f;
+        for (float t = 0; t < 3.0f; t += Time.deltaTime) { Steer(); Put(); aback = Mathf.Min(aback, B.Pos.x - ahp.x); yield return null; }
+        L($"PAD C2Auto hill rollback {-aback * 100:0}cm score {X.Score}");
+        yield return Stop(.6f);
+        Switch(LicenseKind.Class1Large);
+        GamePad.Simulated = null; Time.captureDeltaTime = 0; Application.targetFrameRate = 120;
+    }
+    IEnumerator Shot2(string n) { yield return null; ScreenCapture.CaptureScreenshot(dir + "/" + n + ".png"); yield return null; yield return null; }
+
+    // ---- 소리 시험: 상황별 출력을 shots/*.wav 로 저장하고 크기를 잰다 ----
+    IEnumerator Rec(AudioTap tap, string name, float sec)
+    {
+        tap.Take(); int f0 = Time.frameCount; float t0 = Time.realtimeSinceStartup;
+        yield return new WaitForSecondsRealtime(sec);
+        var d = tap.Take(); double sum = 0; float pk = 0, jump = 0; for (int i = 0; i < d.Length; i++) { sum += d[i] * d[i]; pk = Mathf.Max(pk, Mathf.Abs(d[i])); if (i >= tap.Ch) jump = Mathf.Max(jump, Mathf.Abs(d[i] - d[i - tap.Ch])); }
+        float rms = d.Length > 0 ? (float)System.Math.Sqrt(sum / d.Length) : 0f;
+        L($"SOUND {name}: rms {20 * Mathf.Log10(rms + 1e-6f):0.0}dB peak {pk:0.000} maxjump {jump:0.000} engine {B.EngineOn} lowair {B.LowAir} rpm {B.Rpm:0} fps {(Time.frameCount - f0) / (Time.realtimeSinceStartup - t0):0}");
+        using (var w = new BinaryWriter(File.Create(dir + "/snd_" + name + ".wav")))
+        {
+            int sr = AudioSettings.outputSampleRate, n = d.Length * 2; w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt ")); w.Write(16); w.Write((short)1); w.Write((short)tap.Ch); w.Write(sr); w.Write(sr * tap.Ch * 2); w.Write((short)(tap.Ch * 2)); w.Write((short)16); w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(n);
+            foreach (var x in d) w.Write((short)(Mathf.Clamp(x, -1, 1) * 32767));
+        }
+    }
+    IEnumerator AudioTest()
+    {
+        var tap = FindAnyObjectByType<AudioListener>().gameObject.AddComponent<AudioTap>();
+        R.GoMenu(); yield return new WaitForSecondsRealtime(2); yield return Rec(tap, "menu", 4);
+        foreach (var k in new[] { LicenseKind.Class1Large, LicenseKind.Class2Auto })
+        {
+            Switch(k); R.StartExam(); yield return new WaitForSecondsRealtime(6); yield return Rec(tap, k + "_prep_engine_off", 2);
+            B.EngineOn = true; B.EngineRadS = B.Spec.IdleRpm * Mathf.PI / 30f; yield return new WaitForSecondsRealtime(2); yield return Rec(tap, k + "_engine_idle", 3);
+            B.AirBar = 8; yield return new WaitForSecondsRealtime(.5f); yield return Rec(tap, k + "_engine_idle_air_ok", 2);
+        }
+        R.GoMenu(); yield return new WaitForSecondsRealtime(2); yield return Rec(tap, "menu_after_drive", 3);
+    }
+
+    // ---- 폰 대시보드: 실제 WebSocket 으로 접속해 조작하고 결과를 확인한다 ----
+    System.Net.WebSockets.ClientWebSocket sock; string got = "";
+    void Tx(string m) { sock.SendAsync(new System.ArraySegment<byte>(System.Text.Encoding.UTF8.GetBytes(m)), System.Net.WebSockets.WebSocketMessageType.Text, true, System.Threading.CancellationToken.None).Wait(2000); }
+    void Expect(string what, bool ok) { L((ok ? "PHONE ok " : "[Error] PHONE failed ") + what); }
+    static string Get(string u) { using (var w = new System.Net.WebClient()) { w.Encoding = System.Text.Encoding.UTF8; return w.DownloadString(u); } }
+    IEnumerator PhoneTest()
+    {
+        Expect("test mode", PhoneDash.TestMode); if (!PhoneDash.TestMode) yield break;
+        Switch(LicenseKind.Class1Manual); PhoneDash.Start(); string b0 = PhoneDash.Url.Substring(0, PhoneDash.Url.IndexOf("/?")), good = PhoneDash.Key;
+        Expect("page", Get(b0 + "/").Contains("면허 시험 대시보드")); Expect("wrong code refused", Get(b0 + "/check?k=AAAAAA") == "bad"); Expect("right code", Get(b0 + "/check?k=" + good) == "ok");
+        bool refused = false; try { var w = new System.Net.WebSockets.ClientWebSocket(); w.ConnectAsync(new System.Uri(b0.Replace("http", "ws") + "/ws?k=WRONG2"), System.Threading.CancellationToken.None).Wait(3000); refused = w.State != System.Net.WebSockets.WebSocketState.Open; } catch (System.Exception) { refused = true; } Expect("wrong code cannot control", refused);
+        sock = new System.Net.WebSockets.ClientWebSocket(); sock.ConnectAsync(new System.Uri(b0.Replace("http", "ws") + "/ws?k=" + good), System.Threading.CancellationToken.None).Wait(3000);
+        var s = sock; new System.Threading.Thread(() => { try { var buf = new byte[8192]; while (true) { int n = 0; System.Net.WebSockets.WebSocketReceiveResult rr; do { rr = s.ReceiveAsync(new System.ArraySegment<byte>(buf, n, buf.Length - n), System.Threading.CancellationToken.None).Result; n += rr.Count; } while (!rr.EndOfMessage); got = System.Text.Encoding.UTF8.GetString(buf, 0, n); } } catch (System.Exception) { } }) { IsBackground = true }.Start();
+        yield return Fr(.4f); Expect("connected " + PhoneDash.Devices, PhoneDash.Devices == 1); Expect("menu state", got.Contains("\"st\":\"menu\"") && got.Contains("\"tasks\":["));
+        foreach (var lk in new[] { LicenseKind.Class1Large, LicenseKind.Class2Manual, LicenseKind.Class1Manual })
+        {
+            Switch(lk); bool bus = lk == LicenseKind.Class1Large; B.EngineOn = true; var sb = new System.Text.StringBuilder(); bool smooth = true; float rec = 0;
+            foreach (float kmh in new[] { 0f, 4f, 10f, 20f, -5f }) { B.SteerWheelDeg = 900; B.Speed = kmh / 3.6f; sb.Append($" {kmh}km/h:"); B.SteerWheelDeg = 0; B.ReleaseWheel(1f); B.SteerWheelDeg = 900; float was = 900; for (int i = 1; i <= 300; i++) { B.ReleaseWheel(.02f); smooth &= B.SteerWheelDeg <= was + .01f && was - B.SteerWheelDeg < 14f && B.SteerWheelDeg >= 0; was = B.SteerWheelDeg; if (i % 50 == 0) sb.Append($" {was:0}"); if (i == 150 && kmh == 10f) rec = 1 - was / 900; if (kmh == 0f) smooth &= was == 900; } }
+            Expect($"wheel {lk} recovery {rec:0.00}{sb}", smooth && (bus ? rec > .5f && rec < .72f : rec > .7f && rec < .88f)); B.Speed = 0; B.SteerWheelDeg = 0; B.EngineOn = false;
+        }
+        R.GoMenu(); yield return Fr(.2f); Tx("k:exam"); yield return Fr(.4f); Expect("exam started", R.St == SimRoot.State.Driving && R.AwaitOrder);
+        Tx("k:belt"); Tx("c:1"); yield return Fr(.5f); Expect("belt, clutch " + B.ClutchPedal.ToString("0.00"), B.Belt && B.ClutchPedal > .95f);
+        Tx("k:ign"); yield return Fr(.3f); Expect("engine", B.EngineOn); Tx("c:1"); Tx("k:gear:1"); yield return Fr(.3f); Expect("gear " + B.GearName, B.Gear == 1);
+        foreach (var k in new[] { "left", "head", "high", "wiper", "park" }) { Tx("c:1"); Tx("k:" + k); } yield return Fr(.3f); Expect("switches", B.LeftSignal && B.Headlight && B.HighBeam && B.Wiper && !B.ParkingBrake);
+        Tx("c:1"); Tx("s:200"); yield return Fr(.5f); Expect("steer " + B.SteerWheelDeg.ToString("0"), Mathf.Abs(B.SteerWheelDeg - 200) < 2); Tx("s:0"); yield return Fr(.4f); Tx("s:x");
+        GamePad.Simulated = new PadState { Buttons = Pad.L3 }; yield return null; float idle = 0, bite = 0; for (float t = 0; t < .5f; t += Time.deltaTime) { Tx("c:1"); idle = Mathf.Max(idle, Haptics.Low); yield return null; }
+        float gas = .35f; for (float t = 0; t < 1f; t += Time.deltaTime) { Tx("t:" + gas); Tx("c:0.6"); bite = Mathf.Max(bite, Haptics.Low); yield return null; }
+        Expect($"rumble idle {idle:0.00} bite {bite:0.00}", idle > .03f && bite > idle + .1f); Expect($"moving {B.SpeedKmh:0.0}km/h", B.Speed > .2f); Expect("phone vibration value", System.Text.RegularExpressions.Regex.IsMatch(got, "\"vl\":0\\.[0-9]")); Expect("state v", got.Contains("\"gear\":\"1\""));
+        Tx("b:1"); Tx("c:1"); Tx("t:x"); yield return Fr(.8f); Expect("braked", Mathf.Abs(B.Speed) < .05f);
+        float lug = 0; for (float t = 0; t < 1.2f && B.EngineOn; t += Time.deltaTime) { Tx("b:1"); Tx("c:0"); lug = Mathf.Max(lug, Haptics.Low); yield return null; } yield return null; Expect($"stall shake {lug:0.00} engine {B.EngineOn}", lug > .5f && !B.EngineOn);
+        Haptics.Level = 0; yield return Fr(.1f); Expect("rumble off", Haptics.Low == 0); Haptics.Level = 2;
+        Tx("t:1"); yield return Fr(.3f); sock.Abort(); yield return Fr(1f); Expect("pedal released after disconnect " + B.Throttle.ToString("0.00"), B.Throttle < .05f && PhoneDash.Devices == 0);
+        R.GoMenu(); yield return Fr(.2f); Expect("no rumble in menu", Haptics.Low == 0);
+        for (int i = 0; i < 12; i++) Get(b0 + "/check?k=BBBBBB"); Expect("locked after many wrong codes", Get(b0 + "/check?k=" + good) == "busy");
+        var m = QrCode.Encode(PhoneDash.Url); var qs = new System.Text.StringBuilder(); for (int y = 0; y < 29; y++) { for (int x = 0; x < 29; x++) qs.Append(m[y, x] ? '1' : '0'); qs.Append('\n'); } File.WriteAllText(dir + "/qr.txt", PhoneDash.Url + "\n" + qs);
+        R.ShowPhone = true; yield return Shot2("q_phone"); R.ShowPhone = false; PhoneDash.Stop(); GamePad.Simulated = null; yield return null;
+    }
+
+    void RunDeviceChecks()
+    {
+        string handled = "";
+        int guard = 0;
+        while (X.Running && X.CurIndex == 0 && guard++ < 5000)
+        {
+            Hold(); B.Simulate(DT); X.Tick(DT);
+            if (lastVoice != handled && lastVoice.StartsWith("dev_") && lastVoice != "dev_begin")
+            {
+                handled = lastVoice;
+                switch (handled)
+                {
+                    case "dev_gear_m":
+                        B.ClutchPedal = 1f; B.TryShift(2); Wait(0.25f); B.ClutchPedal = 1f; B.TryShift(0);
+                        break;
+                    case "dev_gear_a":
+                        B.BrakePedal = 1f; B.TryAutoSlot(3); B.Simulate(DT); X.Tick(DT);
+                        B.BrakePedal = 1f; B.TryAutoSlot(0); B.BrakePedal = 0f;
+                        break;
+                    case "dev_light":
+                        B.Headlight = true; B.Simulate(DT); X.Tick(DT);
+                        B.HighBeam = true; B.Simulate(DT); X.Tick(DT);
+                        B.Headlight = false; B.HighBeam = false;
+                        break;
+                    case "dev_sig_l":
+                        B.LeftSignal = true; for (int k = 0; k < 45; k++) { B.Simulate(DT); X.Tick(DT); }
+                        B.LeftSignal = false;
+                        break;
+                    case "dev_sig_r":
+                        B.RightSignal = true; for (int k = 0; k < 45; k++) { B.Simulate(DT); X.Tick(DT); }
+                        B.RightSignal = false;
+                        break;
+                    case "dev_wiper":
+                        B.Wiper = true; for (int k = 0; k < 50; k++) { B.Simulate(DT); X.Tick(DT); }
+                        B.Wiper = false;
+                        break;
+                }
+            }
+        }
+        L($"  device check done: curTask {X.CurIndex + 1} score {X.Score}");
+    }
+
+    void RunRegularExam(LicenseKind kind, int runNo, int seed)
+    {
+        Switch(kind);
+        emCount = 0; lastVoice = ""; Random.InitState(seed);
+        L($"==== EXAM RUN {runNo} ({kind})");
+        R.StartExam(); B.InputEnabled = false; B.Belt = true; B.EngineOn = true; B.EngineRadS = 80; B.AirBar = 8;
+        R.AwaitOrder = false; X.Begin(true, 0);
+
+        // 1. 운전장치 조작 (무작위 2항목)
+        RunDeviceChecks();
+
+        // 2. 출발 -> 3. 경사로
+        B.ForceDriveGear(2); B.LeftSignal = true;
+        Follow(0, 3.0f, E, () => Fx > 28.0f, 3.8f); B.LeftSignal = false;
+        Follow(0, 3.0f, E, () => Fx > 61.5f, 3.6f); Wait(3.5f); P("reg hill");
+        Follow(0, 3.0f, E, () => B.Pos.x > 98.0f, 4.4f);
+
+        // 5. 교차로 ① 직진
+        Plan("reg SE", 109.5f, 14.0f, N, .5f, 1.5f);
+        Follow(109.5f, 0, N, () => B.Pos.y > 31.0f, 4.4f);
+        Plan("reg to I1", 96.0f, 41.8f, W, .5f, 1.5f);
+        Follow(0, 41.8f, W, () => Fx < 65.5f, 4.2f); Green(1);
+        Follow(0, 41.8f, W, () => B.Pos.x < 20.0f, 4.4f); P("reg after I1");
+
+        // 6. 직각주차(T자)
+        Plan("reg W inner", 12.6f, 49.0f, N, .5f, 1.5f);
+        Follow(12.6f, 0, N, () => B.Pos.y > 60.0f, 4.4f);
+        Plan("reg N inner", 22.0f, 68.8f, E, .5f, 1.5f);
+        Follow(0, 68.8f, E, () => B.Pos.x > 26.5f, 3.8f);
+        Plan("reg T in", 34.0f, 51.8f, S, 1.1f, 3.0f, 18, .04f, 1.6f, true);
+        Plan("reg T rev", 39.75f, 55.40f, W, .45f, .10f, 4, .04f, 1.2f, true, .35f);
+        // 확인선 접촉 후 정지 및 주차브레이크 체결 -> 해제
+        B.Speed = 0f; B.ParkingBrake = false; B.Simulate(DT); X.Tick(DT);
+        B.ParkingBrake = true; Wait(0.6f);
+        B.ParkingBrake = false; B.Simulate(DT); X.Tick(DT);
+        Plan("reg T out", 34.2f, 64.5f, N, 1.6f, 1.5f, 35, .04f, 1.4f, true, .4f); P("reg after T");
+
+        // 7. 교차로 ② 좌회전
+        Plan("reg from T", 45.0f, 68.8f, E, .5f, 1.5f, 10, .04f, 2.0f, true);
+        Plan("reg to I2", 54.2f, 60.0f, S, .4f, 1.2f);
+        Follow(54.2f, 0, S, () => Fy < 48.3f, 3.0f); B.LeftSignal = true; Green(0); Follow(54.2f, 0, S, () => Fy < 47.3f, 3.0f); // 깜빡이는 핸들을 되돌리면 꺼지므로 정지선까지는 똑바로
+        Plan("reg I2 left", 67.0f, 38.2f, E, .5f, 1.5f); B.LeftSignal = false; P("reg after I2");
+
+        // 8. 가속코스 (40m: x = 82 -> 42)
+        Follow(0, 38.2f, E, () => B.Pos.x > 101.0f, 4.5f);
+        Plan("reg NE up", 111.2f, 49.0f, N, .5f, 1.5f);
+        Follow(111.2f, 0, N, () => B.Pos.y > 69.0f, 4.5f);
+        Plan("reg to Accel", 101.0f, 77.8f, W, .5f, 1.5f);
+        B.ForceDriveGear(2);
+        Follow(0, 77.8f, W, () => Fx < 81.5f, 4.8f);
+        B.ForceDriveGear(3);
+        Follow(0, 77.8f, W, () => Fx < (B.Spec.AutoTransmission ? 41.5f : 45.0f), 6.6f);
+        B.ForceDriveGear(2);
+        Follow(0, 77.8f, W, () => B.Pos.x < 15.0f, 4.4f); P("reg after accel");
+
+        // 9. 종료
+        Plan("reg NW down", 3.0f, 68.0f, S, .4f, 1.5f);
+        Follow(3.0f, 0, S, () => B.Pos.y < 28.5f, 4.5f);
+        Plan("reg to End", 13.0f, 20.0f, E, .5f, 1.5f);
+        B.RightSignal = true;
+        Follow(0, 20.0f, E, () => X.Finished || Fx > 40.0f, 4.0f);
+        L($"EXAM RUN {runNo} finished={X.Finished} passed={X.Passed} score={X.Score} time={X.TimeUsed:0}/{X.TimeLimit:0} emergencies={emCount} state={R.St} reason={X.FailReason}");
+        foreach (var e in X.Log) L($"   {e.Time:0.0} {e.Points} {e.Text}");
+    }
+
+    IEnumerator Start()
+    {
+        dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "shots"); Directory.CreateDirectory(dir); log = new StreamWriter(dir + "/log.txt");
+        Application.logMessageReceived += (m, s, t) => { if (t != LogType.Log) L($"[{t}] {m} {s}"); };
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-audio") < 0) AudioListener.volume = 0f; // 시험 중에는 소리를 내지 않는다
+        Application.runInBackground = true; yield return null; yield return null;
+        R = FindAnyObjectByType<SimRoot>(); Bind(); L($"tasks {C.Tasks.Count} route {C.RouteLength:0}m startup {Time.realtimeSinceStartup:0.0}s");
+        R.Sfx.OnSay += k => { lastVoice = k; L($"VOICE {k} t={X.TotalTime:0.0}"); };
+
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-quick") >= 0)
+        {
+            foreach (var c in Resources.LoadAll<AudioClip>("Voice")) L($"CLIP {c.name} {c.length:0.00}s {c.frequency} loaded {c.loadState}");
+            R.StartPractice(C.Tasks.Count); B.InputEnabled = false; B.Gear = 2; B.Speed = 2;
+            {
+                var src = R.GetComponents<AudioSource>();
+                for (int g = 0; g < 6000 && !C.Emergency.SirenOn; g++) { B.ClutchPedal = 1; B.Speed = 3; B.ParkingBrake = false; B.SteerWheelDeg = 0; B.Simulate(DT); X.Tick(DT); }
+                L($"AUDIO siren on {C.Emergency.SirenOn}");
+                for (int k = 1; k <= 8; k++) L($"AXIS {k} {Input.GetAxisRaw("BusPad" + k)}");
+                float t2 = Time.realtimeSinceStartup; string was = "";
+                while (Time.realtimeSinceStartup - t2 < 4)
+                {
+                    Hold();
+                    string now = $"voice {src[3].isPlaying}:{(src[3].clip ? src[3].clip.name : "")} alarm {src[1].isPlaying}";
+                    if (now != was) { L($"AUDIO +{Time.realtimeSinceStartup - t2:0.00}s {now}"); was = now; }
+                    yield return null;
+                }
+            }
+            L($"QUICK before: connected {GamePad.Connected} active {GamePad.Active}");
+            R.StartPractice(0); yield return null; yield return null; yield return Shot2("q_key");
+            GamePad.Simulated = default(PadState); yield return null; yield return null; L($"QUICK plugged, untouched: connected {GamePad.Connected} active {GamePad.Active} msg {R.BusMsg}"); yield return Shot2("q_pad");
+            R.GoMenu(); yield return Fr(.3f); yield return Shot2("q_menu"); R.ShowHelp = true; yield return Shot2("q_help"); R.ShowHelp = false;
+
+            // 1종 보통(트럭)·2종 보통(승용차) 외형·운전석·메뉴·코스 맵 화면 캡처 점검
+            GamePad.Simulated = null; yield return null;
+            foreach (var lk in new[] { LicenseKind.Class1Manual, LicenseKind.Class1Auto, LicenseKind.Class2Manual, LicenseKind.Class2Auto })
+            {
+                Switch(lk); yield return Fr(.2f);
+                L($"QUICK switch {lk}: tasks {C.Tasks.Count} route {C.RouteLength:0}m auto {B.Spec.AutoTransmission} len {B.Spec.Length:0.00}m w {B.Spec.Width:0.00}m");
+            }
+            Switch(LicenseKind.Class1Manual); yield return Fr(.2f); yield return Shot2("q_menu_c1m");
+            R.StartPractice(1); B.Headlight = true; yield return Fr(.2f); yield return Shot2("q_truck_cab");
+            {
+                var cam = R.Rig.Main; R.Rig.enabled = false; var bt = B.transform;
+                cam.transform.position = bt.TransformPoint(new Vector3(3.4f, 1.5f, 6.2f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0, 0.95f, 1.3f))); cam.fieldOfView = 45; yield return Shot2("q_truck_fr");
+                cam.transform.position = bt.TransformPoint(new Vector3(-3.6f, 1.6f, -3.5f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0, 0.95f, 1.0f))); yield return Shot2("q_truck_rear");
+                cam.transform.position = bt.TransformPoint(new Vector3(-7f, 1.2f, 1.2f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0, 0.95f, 1.2f))); yield return Shot2("q_truck_side");
+                foreach (float z in new[] { -1f, 1f }) { cam.transform.position = bt.TransformPoint(new Vector3(-1.9f, 1.55f, 3.5f + z * 1.1f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(-1.0f, 1.4f, 3.5f))); cam.fieldOfView = 36; yield return Shot2("q_truck_mirror" + (z < 0 ? "_back" : "_front")); }
+                cam.transform.position = new Vector3(58f, 102f, 41f); cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = 48; yield return Shot2("q_reg_map");
+                cam.fieldOfView = 68; R.Rig.enabled = true;
+            }
+            Switch(LicenseKind.Class2Auto); yield return Fr(.2f); yield return Shot2("q_menu_c2a");
+            R.ShowHelp = true; yield return Shot2("q_help_c2a"); R.ShowHelp = false;
+            R.StartPractice(1); B.Headlight = true; B.HighBeam = true; yield return Fr(.2f); yield return Shot2("q_sedan_cab");
+            {
+                var cam = R.Rig.Main; R.Rig.enabled = false; var bt = B.transform;
+                cam.transform.position = bt.TransformPoint(new Vector3(3.2f, 1.35f, 5.8f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0, 0.78f, 1.3f))); cam.fieldOfView = 44; yield return Shot2("q_sedan_fr");
+                cam.transform.position = bt.TransformPoint(new Vector3(-3.4f, 1.4f, -3.2f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0, 0.78f, 1.1f))); yield return Shot2("q_sedan_rear");
+                cam.transform.position = bt.TransformPoint(new Vector3(-6f, 1.1f, 1.2f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0, 0.75f, 1.2f))); yield return Shot2("q_sedan_side");
+                foreach (float z in new[] { -1f, 1f }) { cam.transform.position = bt.TransformPoint(new Vector3(-1.7f, 1.2f, 2.05f + z * 1.0f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(-0.95f, 0.98f, 2.05f))); cam.fieldOfView = 36; yield return Shot2("q_sedan_mirror" + (z < 0 ? "_back" : "_front")); }
+                cam.fieldOfView = 68; R.Rig.enabled = true;
+            }
+            Switch(LicenseKind.Class1Large);
+
+            yield return PhoneTest();
+            Switch(LicenseKind.Class1Large);
+            GamePad.Simulated = null; yield return null; yield return null; L($"QUICK unplugged: connected {GamePad.Connected} active {GamePad.Active} msg {R.BusMsg}");
+            GamePad.Simulated = default(PadState); yield return null; yield return null; L($"QUICK replugged: active {GamePad.Active}");
+            foreach (var z in new[] { (960, 540), (900, 900), (1500, 500) })
+            {
+                Screen.SetResolution(z.Item1, z.Item2, FullScreenMode.Windowed); yield return new WaitForSecondsRealtime(.6f); L($"QUICK size {Screen.width}x{Screen.height}");
+                R.GoMenu(); yield return Fr(.2f); yield return Shot2($"w{z.Item1}_menu"); R.StartPractice(0); yield return Fr(.2f); yield return Shot2($"w{z.Item1}_drive");
+            }
+            R.GoMenu(); R.ToggleFullscreen(); yield return new WaitForSecondsRealtime(1.5f); L($"QUICK full {Screen.fullScreen} {Screen.width}x{Screen.height}"); R.ToggleFullscreen(); yield return new WaitForSecondsRealtime(1.5f); L($"QUICK back {Screen.fullScreen} {Screen.width}x{Screen.height}");
+            L("DONE"); log.Close(); Application.Quit(); yield break;
+        }
+
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-phonehold") >= 0) { PhoneDash.Start(); File.WriteAllText(dir + "/phone.txt", PhoneDash.Url); R.ShowPhone = true; yield return Shot2("phone_panel"); R.ShowPhone = false; var mc = R.Rig.Main; R.Rig.enabled = false; mc.transform.position = new Vector3(14f, 48f, 69f); mc.transform.rotation = Quaternion.Euler(90, 0, 0); mc.fieldOfView = 58; yield return Shot2("bus_corner_west"); mc.transform.position = new Vector3(127f, 48f, 69f); yield return Shot2("bus_corner_east"); R.Rig.enabled = true; float pt = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - pt < 900 && !File.Exists(dir + "/phone.stop")) yield return null; L("DONE"); log.Close(); Application.Quit(); yield break; }
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-audio") >= 0) { yield return AudioTest(); L("DONE"); log.Close(); Application.Quit(); yield break; }
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-pad") >= 0) { yield return PadTest(); L("DONE"); log.Close(); Application.Quit(); yield break; }
+
+        // ---- practice spawns check across large & regular ----
+        foreach (var lk in new[] { LicenseKind.Class1Large, LicenseKind.Class1Manual, LicenseKind.Class2Auto })
+        {
+            Switch(lk);
+            for (int i = 0; i <= C.Tasks.Count; i++)
+            {
+                R.StartPractice(i); B.InputEnabled = false;
+                bool onRoad = C.OnRoad(B.WheelPos(0), 0) && C.OnRoad(B.WheelPos(1), 0) && C.OnRoad(B.WheelPos(2), 0) && C.OnRoad(B.WheelPos(3), 0);
+                L($"spawn {lk} #{i + 1} onroad {onRoad} score {X.Score}");
+                if (!onRoad) L($"[Error] offroad spawn {lk} #{i + 1} at {B.Pos}");
+            }
+        }
+
+        // ---- 1종 대형 실전 시험 2회 ----
+        Switch(LicenseKind.Class1Large);
+        for (int run = 0; run < 2; run++)
+        {
+            emCount = 0; Random.InitState(100 + run);
+            L($"==== EXAM RUN {run + 1} (Class1Large)"); R.StartExam(); B.InputEnabled = false; B.Belt = true; B.EngineOn = true; B.EngineRadS = 68; B.AirBar = 8; B.Gear = 2; R.AwaitOrder = false; X.Begin(true, 0);
+            B.LeftSignal = true; Follow(0, 2.3f, E, () => Fx > 36); B.LeftSignal = false; Follow(0, 2.3f, E, () => Fx > 48.9f, 3); Wait(1); P("crosswalk");
+            Follow(0, 2.3f, E, () => Fx > 74, 3); Wait(3.5f); P("hill"); Follow(0, 2.3f, E, () => B.Pos.x > 122); P("after hill");
+            Plan("SE corner", 137, 17, N); Follow(137, 0, N, () => B.Pos.y > 24); Plan("to crank", 112, 38.65f, W);
+            Plan("crank in", 91.5f, 33, S + .0f, .9f, 2f, 25, .04f, 1.5f, true);
+            Plan("crank out", 79, 23.65f, W, .5f, 1.5f, 8, .04f, 1.5f, true); P("after crank"); Plan("to I1", 64.3f, 30.4f, N, .4f, .6f, 8); Green(0);
+            Follow(65, 0, N, () => B.Pos.y > 72); P("after I1"); Plan("to S road", 80, 84, E, .5f, 1.5f); Follow(0, 84, E, () => B.Pos.x > 88); Plan("S entry", 103.1f, 73, S, .5f, 1.5f, 10);
+            Plan("S mid", 116.6f, 65.5f, Mathf.PI / 4, .8f, 1.5f, 15, .04f, 1.5f);
+            Plan("S exit", 130.1f, 57, S, .8f, 1f, 20, .04f, 1.5f); Plan("from S", 118, 48.5f, W, .5f, 2); P("after S"); Follow(0, 48.5f, W, () => Fx < 71); Green(1); Follow(0, 48.5f, W, () => B.Pos.x < 22); P("after I2");
+            Plan("SW", 5.1f, 58, N, .4f, 1); Follow(5.1f, 0, N, () => B.Pos.y > 70); Plan("NW", 16, 87.7f, E, .4f, 2); Follow(0, 87.7f, E, () => B.Pos.x > 26);
+            Plan("T forward", 37.6f, 70, S, 1.2f, 8, 20, .04f, 1.5f, true); P("in T");
+            Plan("T reverse", 47.15f, 68.1f, W, .5f, .12f, 4, .04f, 1.2f, true);
+            Plan("T out", 38.5f, 81.5f, N, 2.5f, 1.5f, 40, .04f, 1.2f, true); P("after T"); Plan("from T", 50, 87.7f, E, .5f, 2, 5, .05f, 2, true); Plan("to I3", 61.4f, 74, S, .4f, 1); Follow(61.4f, 0, S, () => Fy < 55); B.LeftSignal = true; Green(0);
+            Plan("I3 left", 74, 45.3f, E, .4f, 1.5f); B.LeftSignal = false; P("after I3"); Follow(0, 45.3f, E, () => B.Pos.x > 119); Plan("to rail", 139.2f, 57, N, .3f, 1); Follow(139.2f, 0, N, () => Fy > 70f, 3); Wait(1); P("rail");
+            Follow(139.2f, 0, N, () => B.Pos.y > 73); Plan("to gear", 126, 91, W, .4f, 2); Follow(0, 91, W, () => Fx < 97.2f, 5); B.Gear = 3; Follow(0, 91, W, () => Fx < 75, 6.5f);
+            Follow(0, 91, W, () => Fx < 59, 6.5f); B.Gear = 2; Follow(0, 91, W, () => B.Pos.x < 46, 5); Follow(0, 91.2f, W, () => B.Pos.x < 22); P("after gear");
+            Plan("NW2", 1.8f, 76, S, .3f, 2); Follow(1.8f, 0, S, () => B.Pos.y < 66); Plan("SW2", 16, 45.3f, E, .4f, 2); Follow(0, 45.3f, E, () => Fx > 54); B.RightSignal = true; Green(1); P("I4");
+            Plan("I4 right", 60.6f, 36.5f, S, .35f, 2, 6); P("after I4"); B.RightSignal = false; Plan("to park", 53, 30.2f, W, .25f, 1.5f, 4); Plan("pass bay", 33.5f, 30.2f, W, .35f, 1);
+            Plan("park", 46.7f, 33.82f, W, .06f, 1.0f, 1.2f, .03f, 1f, true, .4f); Wait(1);
+            Plan("park out", 33, 30.2f, W, .6f, 1.5f, 8, .03f, 1f, true, .4f); P("after park"); B.RightSignal = true; Follow(0, 30.2f, W, () => X.Finished || Fx < 12);
+            L($"EXAM RUN {run + 1} finished={X.Finished} passed={X.Passed} score={X.Score} time={X.TimeUsed:0}/{X.TimeLimit:0} emergencies={emCount} state={R.St} reason={X.FailReason}"); foreach (var e in X.Log) L($"   {e.Time:0.0} {e.Points} {e.Text}");
+        }
+
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-bus") >= 0) { L("DONE"); log.Close(); Application.Quit(); yield break; }
+        // ---- 1종 보통(수동/자동) · 2종 보통(수동/자동) 실전 시험 각 1회 (총 4회 = RUN 3..6) ----
+        RunRegularExam(LicenseKind.Class1Manual, 3, 201);
+        RunRegularExam(LicenseKind.Class1Auto, 4, 202);
+        RunRegularExam(LicenseKind.Class2Manual, 5, 203);
+        RunRegularExam(LicenseKind.Class2Auto, 6, 204);
+
+        // ---- negative & curb/structure collision checks ----
+        Switch(LicenseKind.Class1Large);
+        void Neg(string n, int task, System.Action a) { R.StartPractice(task); B.InputEnabled = false; B.ForceDriveGear(2); a(); string s = n + ": score " + X.Score; foreach (var e in X.Log) s += " | " + e.Points + " " + e.Text; L("NEG " + s); }
+        Neg("cross centre line DQ", 5, () => { B.Pos = new Vector2(112f, 48.5f); B.Heading = W; for (int i = 0; i < 300; i++) Step(-.25f, 2f); });
+        Neg("touch centre line ok", 5, () => { B.Pos = new Vector2(112f, 46.9f + .08f + B.Spec.FrontTrack / 2); B.Heading = W; for (int i = 0; i < 100; i++) Step(0, 2f); });
+        Neg("no belt", 0, () => { B.Belt = false; B.LeftSignal = true; Follow(0, 2.3f, E, () => Fx > 33); });
+        Neg("no left signal", 0, () => Follow(0, 2.3f, E, () => Fx > 33));
+        Neg("crosswalk no stop", 1, () => Follow(0, 2.3f, E, () => Fx > 56));
+        Neg("crosswalk early stop", 1, () => { Follow(0, 2.3f, E, () => Fx > 46); Wait(1); Follow(0, 2.3f, E, () => Fx > 56); });
+        Neg("hill no stop", 2, () => Follow(0, 2.3f, E, () => Fx > 90));
+        Neg("crank straight", 3, () => Follow(0, 38.65f, W, () => Fx < 84));
+        Neg("red light I1", 4, () => { while (C.Signal.State(0) != Signal.Red) Wait(.1f); Follow(64.3f, 0, N, () => Fy > 41); });
+        Neg("I3 left without signal", 8, () => { Green(0); Follow(61.4f, 0, S, () => Fy < 52); });
+        Neg("I4 right on red after stop, with signal", 11, () => { Follow(0, 45.3f, E, () => Fx > 54); while (C.Signal.State(1) != Signal.Red) Wait(.1f); Wait(1); B.RightSignal = true; Follow(0, 45.3f, E, () => Fx > 56); });
+        Neg("T skipped", 7, () => { Follow(0, 87.7f, E, () => B.Pos.x > 26); Plan("T in", 37.6f, 74, S, 1f, 1.5f, 12, .04f, 1.5f, true); B.Gear = -1; Follow(37.6f, 0, S, () => Fy < 62); for (int i = 0; i < 900; i++) Step(0, -2); });
+        Neg("gear no shift", 10, () => Follow(0, 91, W, () => Fx < 50, 5));
+        Neg("emergency ignored", C.Tasks.Count, () => { bool seen = false; while (Fx > 10) { B.ClutchPedal = 1; B.Speed = 3; B.ParkingBrake = false; B.SteerWheelDeg = 0; B.Simulate(DT); X.Tick(DT); seen |= C.Emergency.SirenOn; } L("  siren seen " + seen); });
+        Neg("over 20kmh", 1, () => Follow(0, 2.3f, E, () => Fx > 46, 7));
+        Neg("end no signal", 13, () => Follow(0, 30.2f, W, () => Fx < 12));
+        Neg("kerb climb", 4, () => { for (int i = 0; i < 900; i++) Step(.5f, 2.2f); L($"  kerb climb roll={B.Roll * 57.3f:0.0}deg onCurb={B.AnyWheelOnCurb}"); });
+        Neg("curb low-speed block", 0, () => { B.Pos = new Vector2(30f, 1.6f); B.Heading = E + 0.22f; B.Throttle = 0f; float minY = 99f; for (int i = 0; i < 600; i++) { Step(0f, 0.7f); for (int w = 0; w < 4; w++) minY = Mathf.Min(minY, B.WheelPos(w).y); } L($"  curb low-speed pos={B.Pos} minWheelY={minY:0.00} (edge y=0) onCurb={B.AnyWheelOnCurb}"); });
+        Neg("structure crash booth", 0, () => { B.Pos = new Vector2(18f, 13f); B.Heading = E; for (int i = 0; i < 600; i++) Step(0f, 2.5f); L($"  booth stop x={Fx:0.00} (booth wall ~28.25)"); });
+
+        // 1·2종 보통 감점·실격 시험
+        Switch(LicenseKind.Class2Auto);
+        Neg("reg device timeout", 0, () => { Wait(50f); });
+        Neg("reg over 20kmh (-3)", 2, () => Follow(0, 3.0f, E, () => Fx > 54.5f, 6.8f));
+        Neg("reg curb touch DQ", 1, () => { for (int i = 0; i < 600; i++) Step(0.45f, 1.5f); });
+        Neg("reg accel slow (-10)", 6, () => Follow(0, 77.8f, W, () => Fx < 36f, 4.2f));
+        Neg("reg T no handbrake (-10)", 4, () =>
+        {
+            Follow(0, 68.8f, E, () => B.Pos.x > 26.5f, 3.8f);
+            Plan("neg T in", 34.0f, 51.8f, S, 1.1f, 3.0f, 18, .04f, 1.6f, true);
+            Plan("neg T rev", 39.75f, 55.40f, W, .45f, .10f, 4, .04f, 1.2f, true, .35f);
+            // 주차브레이크 체결 없이 바로 탈출
+            Plan("neg T out", 34.2f, 64.5f, N, 1.6f, 1.5f, 35, .04f, 1.4f, true, .4f);
+        });
+        Neg("reg centre line (-15)", 3, () => { Follow(0, 40.6f, W, () => Fx < 68f, 4f); });
+        Neg("reg lane line at start (-15)", 1, () => { B.LeftSignal = true; Follow(0, 4.2f, E, () => Fx > 34f, 4f); });
+        Neg("reg edge line (-15)", 3, () => { Follow(0, 44.2f, W, () => Fx < 68f, 4f); });
+        Neg("reg red light DQ", 3, () => { while (C.Signal.State(1) != Signal.Red) Wait(.1f); Follow(0, 41.8f, W, () => Fx < 62f, 4f); });
+        Neg("reg fresh yellow ok", 3, () => { Follow(0, 41.8f, W, () => Fx < 64.2f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 41.8f, W, () => B.Pos.x < 46f, 4f); });
+        Neg("reg stop past line on yellow DQ", 3, () => { Follow(0, 41.8f, W, () => Fx < 64.2f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 41.8f, W, () => Fx < 62.8f, 4f); Wait(1f); });
+        Neg("reg intersection 35s stop: -5 only", 3, () => { Follow(0, 41.8f, W, () => Fx < 65f, 4f); Green(1); Follow(0, 41.8f, W, () => Fx < 57f, 4f); Wait(35f); });
+        Neg("reg hill roll 60cm (-10)", 2, () => { Follow(0, 3.0f, E, () => Fx > 61.5f, 3.6f); Wait(3.5f); float x0 = Fx; while (x0 - Fx < .6f) Step(0, -1f); Follow(0, 3.0f, E, () => Fx > 70f, 3.6f); });
+        Neg("reg hill roll 1.1m DQ", 2, () => { Follow(0, 3.0f, E, () => Fx > 61.5f, 3.6f); Wait(3.5f); float x0 = Fx; while (x0 - Fx < 1.1f) Step(0, -1f); });
+        Neg("reg start after 25s: no deduction", 1, () => { Wait(25f); B.LeftSignal = true; Follow(0, 3.0f, E, () => Fx > 29f, 4f); B.LeftSignal = false; Follow(0, 3.0f, E, () => B.Pos.x > 34f, 4f); });
+        Neg("reg auto accel kept to the end: ok", 6, () => { Follow(0, 77.8f, W, () => Fx < 84f, 4.5f); Follow(0, 77.8f, W, () => Fx < 41f, 6.4f); });
+        Neg("reg auto accel dropped early (-10)", 6, () => { Follow(0, 77.8f, W, () => Fx < 84f, 4.5f); Follow(0, 77.8f, W, () => Fx < 55f, 6.4f); Follow(0, 77.8f, W, () => Fx < 40f, 4.5f); });
+        Switch(LicenseKind.Class1Manual);
+        Neg("reg manual accel 1-2-1: ok", 6, () => { B.ForceDriveGear(1); Follow(0, 77.8f, W, () => Fx < 81f, 4.5f); B.ForceDriveGear(2); Follow(0, 77.8f, W, () => Fx < 46f, 6.4f); B.ForceDriveGear(1); Follow(0, 77.8f, W, () => Fx < 40f, 4.5f); });
+        Neg("reg manual accel no shift DQ", 6, () => { B.ForceDriveGear(2); Follow(0, 77.8f, W, () => Fx < 40f, 6.4f); });
+        Neg("reg manual accel no downshift DQ", 6, () => { B.ForceDriveGear(2); Follow(0, 77.8f, W, () => Fx < 81f, 4.5f); B.ForceDriveGear(3); Follow(0, 77.8f, W, () => Fx < 40f, 6.4f); });
+
+        L("DONE"); log.Close(); Application.Quit();
+    }
+}
