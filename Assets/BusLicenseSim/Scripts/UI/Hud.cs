@@ -277,13 +277,14 @@ namespace BusSim
             }
 
             float by = rc.y + 278 + rows * (bh + 10) + 12;
-            float fw = (w - 80 - 4 * 10) / 5f, fx = rc.x + 40;
+            float fw = (w - 80 - 5 * 10) / 6f, fx = rc.x + 40;
             int dev = PhoneDash.Devices;
             if (Btn(new Rect(fx, by, fw, 44), GamePad.Active ? "패드 조작법" : "조작법 (F1)", btnS)) r.ShowHelp = !r.ShowHelp;
             if (Btn(new Rect(fx + (fw + 10), by, fw, 44), dev > 0 ? "폰·아이패드 " + dev + "대" : "폰·아이패드 연결", dev > 0 ? btnSel : btnS)) { r.ShowPhone = true; PhoneDash.Start(); }
             if (Btn(new Rect(fx + (fw + 10) * 2, by, fw, 44), "진동: " + Haptics.LevelNames[Haptics.Level], btnS)) { Haptics.Level = (Haptics.Level + 1) % 4; Haptics.Kick(0.6f, 0.4f, 0.4f); }
             if (Btn(new Rect(fx + (fw + 10) * 3, by, fw, 44), (Screen.fullScreen ? "창 모드로" : "전체 화면") + (GamePad.Active ? "" : " (F11)"), btnS)) r.ToggleFullscreen();
-            if (Btn(new Rect(fx + (fw + 10) * 4, by, fw, 44), "프로그램 종료", btnS)) r.Quit();
+            if (Btn(new Rect(fx + (fw + 10) * 4, by, fw, 44), "길 안내: " + (RouteGuide.On ? "켬" : "끔"), btnS)) RouteGuide.On = !RouteGuide.On;
+            if (Btn(new Rect(fx + (fw + 10) * 5, by, fw, 44), "프로그램 종료", btnS)) r.Quit();
             GUI.Label(new Rect(rc.x + 40, by + 52, w - 80, 54),
                 (GamePad.Connected ? "<color=#7dff9a>패드 연결됨: " + GamePad.Name + "</color> — 십자키 ↑로 상단 면허 선택, ↓로 과제 선택, " + GamePad.South + " 버튼으로 시작\n" : "콘솔 패드(Xbox·PS4·PS5)를 연결하면 자동으로 인식합니다. 상단 버튼에서 1종 대형 / 1·2종 보통(수동·자동)을 고르세요.\n") +
                 "※ 실제 시험장마다 코스 배치 순서·차량 제원이 다를 수 있습니다. 시험 전 응시 시험장의 안내를 꼭 확인하세요.", small);
@@ -420,6 +421,11 @@ namespace BusSim
                 GUI.DrawTexture(fr, tPanel);
                 GUI.Label(fr, Keys(ex.FlashText), flash);
             }
+            if (r.Guide.Text.Length > 0)
+            {
+                var gr = new Rect(W * 0.5f - 150, 80, 300, 40); GUI.DrawTexture(gr, tPanel);
+                GUI.Label(gr, "<color=#7cc4ff>" + (r.Guide.Dir < 0 ? "←  " : "") + r.Guide.Text + (r.Guide.Dir > 0 ? "  →" : "") + "</color>", flash);
+            }
             if (r.BusMsgT > 0f)
             {
                 var mr = new Rect(W * 0.5f - 330, RefH - 196, 660, 34);
@@ -427,9 +433,9 @@ namespace BusSim
                 GUI.Label(mr, r.BusMsg, center);
             }
             if (bus.EngineOn && bus.LowAir && (Time.time % 1f) < 0.6f)
-                GUI.Label(new Rect(W * 0.5f - 300, 130, 600, 40), "<color=#ff4a3a><b>⚠ 공기압 부족 — 대기하세요</b></color>", centerBig);
+                GUI.Label(new Rect(W * 0.5f - 300, 160, 600, 40), "<color=#ff4a3a><b>⚠ 공기압 부족 — 대기하세요</b></color>", centerBig);
             if (!bus.Belt && (Time.time % 1.2f) < 0.7f)
-                GUI.Label(new Rect(W * 0.5f - 300, 96, 600, 34), Keys("<color=#ff6a4a>안전벨트 미착용 (B)</color>"), center);
+                GUI.Label(new Rect(W * 0.5f - 300, 126, 600, 34), Keys("<color=#ff6a4a>안전벨트 미착용 (B)</color>"), center);
 
             string bottomBar;
             if (GamePad.Active)
@@ -438,8 +444,8 @@ namespace BusSim
                     : GamePad.Start + " 일시정지 · 오른쪽 스틱 ↓ 클러치 · " + GamePad.RB + "+X/Y/A 전조등/상향/와이퍼 · R3 시점 · L3 핸들 정렬";
             else
                 bottomBar = auto
-                    ? "F1 조작법 · Z/R/N/1 기어(P/R/N/D) · P 주차브레이크 · L/K 전조등/상향 · J 와이퍼 · C 시점 · Backspace 다시 · Esc 메뉴"
-                    : "F1 조작법 · Shift 클러치 · L/K 전조등/상향 · J 와이퍼 · C 시점 · V 미러 · M 탑뷰 · Backspace 다시 · Esc 메뉴";
+                    ? "F1 조작법 · Z/R/N/1 기어(P/R/N/D) · P 주차브레이크 · L/K 전조등/상향 · J 와이퍼 · C 시점 · G 길 안내 · Backspace 다시 · Esc 메뉴"
+                    : "F1 조작법 · Shift 클러치 · L/K 전조등/상향 · J 와이퍼 · C 시점 · V 미러 · M 탑뷰 · G 길 안내 · Backspace 다시 · Esc 메뉴";
             GUI.Label(new Rect(W * 0.5f - 480, RefH - 22, 960, 20), "<color=#cccccc>" + bottomBar + "</color>", label);
         }
 
@@ -591,7 +597,7 @@ namespace BusSim
                     "<b>페달·핸들</b>\n" +
                     GamePad.RT + "  가속 페달 (당긴 만큼)\n" +
                     GamePad.LT + "  브레이크 페달 (당긴 만큼)\n" +
-                    "왼쪽 스틱 ←→  핸들 감기 (살짝 기울이면 버팀, 놓으면 풀림)\n" +
+                    "왼쪽 스틱 ←→  핸들 (기울인 만큼 감김, 놓으면 풀림)\n" +
                     "왼쪽 스틱 누르기(L3)  핸들 똑바로 정렬\n\n" +
                     (auto
                         ? "<b>자동변속기 (P - R - N - D)</b>\n" +
@@ -651,7 +657,7 @@ namespace BusSim
 
             string right =
                 "<b>화면·진행</b>\n" +
-                "C 시점(운전석 / 3인칭 / 위) · V 미러 · M 탑뷰\n" +
+                "C 시점(운전석 / 3인칭 / 위) · V 미러 · M 탑뷰 · G 길 안내\n" +
                 "마우스 우클릭 드래그: 둘러보기 · 휠: 확대\n" +
                 "F11 전체 화면 / 창 모드 (테두리 드래그 크기 조절)\n" +
                 "Enter 시험 시작 · Backspace 다시 · Esc 메뉴\n\n" +

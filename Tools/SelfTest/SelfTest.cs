@@ -112,9 +112,24 @@ public class SelfTest : MonoBehaviour
     PadState V; void Put() { GamePad.Simulated = V; }
     IEnumerator Tap(Pad b) { V.Buttons |= b; Put(); yield return null; yield return null; V.Buttons &= ~b; Put(); yield return null; yield return null; }
     IEnumerator ComboTap(Pad hold, Pad tap) { V.Buttons |= hold; Put(); yield return null; V.Buttons |= tap; Put(); yield return null; yield return null; V.Buttons &= ~tap; Put(); yield return null; V.Buttons &= ~hold; Put(); yield return null; }
+    // 길 안내 경로가 포장면 위에 있고 모든 과제의 출발점에서 길을 찾는지, 그리고 시험장 모습 사진
+    IEnumerator CourseLook(string tag, Vector3 top, float fov)
+    {
+        foreach (var l in C.Legs) { float min = 9; Vector2 at = default; foreach (var q in l.P) { if (!C.OnRoad(q, 0)) { min = -1; at = q; break; } foreach (var il in C.Islands) { float d = Geo.DistToPolyline(q, il.Poly, true); if (d < min) { min = d; at = q; } } } string tu = ""; foreach (var u in l.Turns) tu += $" {u.S:0}:{u.Deg:0}"; L($"QUICK {tag} route len {l.Length:0} curb {min:0.00} at {at} turns{tu}"); if (min < .9f) L("[Err] route too close to curb"); }
+        for (int i = 0; i <= C.Tasks.Count; i++)
+        {
+            R.StartPractice(i); RouteGuide.On = true; yield return null; yield return null;
+            L($"QUICK {tag} guide {i + 1} {(i < C.Tasks.Count ? C.Tasks[i].Name : "돌발")}: {R.Guide.Text} off {R.Guide.Off:0.0}"); if (R.Guide.Text == "" || R.Guide.Off > 7f) L("[Err] guide lost");
+            yield return Shot("c_" + tag + (i + 1), 2);
+        }
+        R.StartPractice(0); yield return null; R.Rig.enabled = false; var cam = R.Rig.Main; cam.transform.position = top; cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = fov; yield return Shot("c_" + tag + "_top", 3);
+        foreach (var n in new[] { "walk", "hill", "crank", "stop", "cross", "park" }) { var s = GameObject.Find("Sign_" + n); if (s == null) continue; var tr = s.transform; cam.transform.position = tr.position - tr.forward * 3f; cam.transform.rotation = tr.rotation; cam.fieldOfView = 40; yield return Shot("c_" + tag + "_s_" + n, 2); }
+        { var tr = GameObject.Find("ArrowLamp").transform; cam.transform.position = tr.position - tr.forward * 9f + Vector3.down * 2.5f; cam.transform.LookAt(tr.position); cam.fieldOfView = 40; yield return Fr(8); yield return Shot("c_" + tag + "_signal", 2); }
+        for (int i = 0; i < 4; i++) { Vector2 q = tag == "bus" ? new[] { new Vector2(63, 46.5f), new Vector2(37, 80), new Vector2(98, 34), new Vector2(103, 80) }[i] : new[] { new Vector2(57, 41), new Vector2(34, 66), new Vector2(22, 5), new Vector2(20, 22) }[i]; cam.transform.position = new Vector3(q.x, 22, q.y); cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = 50; yield return Shot("c_" + tag + "_z" + i, 2); } R.Rig.enabled = true;
+    }
     IEnumerator Fr(float sec) { for (float t = 0; t < sec; t += Time.deltaTime) yield return null; }
     float laneH; Vector2 laneP;
-    void Steer() { var f = new Frame(laneP, laneH); Vector2 t = f.W(0, f.S(B.Pos) + (B.Spec.Style == VehicleStyle.Bus ? 7f : 5f)) - B.Pos; float al = Mathf.DeltaAngle(B.Heading * 57.2958f, Mathf.Atan2(t.x, t.y) * 57.2958f) / 57.2958f; float want = Mathf.Clamp(Mathf.Atan(2 * B.Spec.Wheelbase * Mathf.Sin(al) / t.magnitude) * 57.2958f / B.Spec.MaxWheelAngle, -1, 1) * 900f; float e = Mathf.Clamp((want - B.SteerWheelDeg) / 60f, -1, 1); V.LX = Mathf.Abs(e) < .05f ? 0 : Mathf.Sign(e) * Mathf.Pow(Mathf.Abs(e), 1 / 1.7f); }
+    void Steer() { var f = new Frame(laneP, laneH); Vector2 t = f.W(0, f.S(B.Pos) + (B.Spec.Style == VehicleStyle.Bus ? 7f : 5f)) - B.Pos; float al = Mathf.DeltaAngle(B.Heading * 57.2958f, Mathf.Atan2(t.x, t.y) * 57.2958f) / 57.2958f; float want = Mathf.Clamp(Mathf.Atan(2 * B.Spec.Wheelbase * Mathf.Sin(al) / t.magnitude) * 57.2958f / B.Spec.MaxWheelAngle, -1, 1) * 900f; V.LX = Mathf.Abs(want) < 1f ? 0 : Mathf.Sign(want) * Mathf.Pow(Mathf.Abs(want) / 900f, 1 / 1.5f); }
     IEnumerator Drive(System.Func<bool> until, float kmh, float clutch = 0) { float t = 0; while (!until() && t < 60) { Steer(); V.RY = B.Spec.AutoTransmission ? 0 : -clutch; float d = kmh - B.Speed * 3.6f; V.RT = Mathf.Clamp(d * .12f, 0, .8f); V.LT = d < -2 ? Mathf.Clamp(-d * .05f, 0, .5f) : 0; Put(); t += Time.deltaTime; yield return null; } if (t >= 60) L("  PAD TIMEOUT"); }
     IEnumerator Stop(float brake) { V.RT = 0; V.RY = B.Spec.AutoTransmission ? 0 : -1; V.LT = brake; float t = 0; while (Mathf.Abs(B.Speed) > .005f && t < 20) { Steer(); Put(); t += Time.deltaTime; yield return null; } V.LX = 0; Put(); }
     IEnumerator Creep(float gas) { V.LT = 0; V.RT = gas; if (!B.Spec.AutoTransmission) { for (float c = 1; c > 0; c -= Time.deltaTime * .28f) { V.RY = -c; Steer(); Put(); yield return null; } V.RY = 0; } else { yield return Fr(1.0f); } Put(); }
@@ -210,8 +225,11 @@ public class SelfTest : MonoBehaviour
         foreach (var lk in new[] { LicenseKind.Class1Large, LicenseKind.Class2Manual, LicenseKind.Class1Manual })
         {
             Switch(lk); bool bus = lk == LicenseKind.Class1Large; B.EngineOn = true; var sb = new System.Text.StringBuilder(); bool smooth = true; float rec = 0;
-            foreach (float kmh in new[] { 0f, 4f, 10f, 20f, -5f }) { B.SteerWheelDeg = 900; B.Speed = kmh / 3.6f; sb.Append($" {kmh}km/h:"); B.SteerWheelDeg = 0; B.ReleaseWheel(1f); B.SteerWheelDeg = 900; float was = 900; for (int i = 1; i <= 300; i++) { B.ReleaseWheel(.02f); smooth &= B.SteerWheelDeg <= was + .01f && was - B.SteerWheelDeg < 14f && B.SteerWheelDeg >= 0; was = B.SteerWheelDeg; if (i % 50 == 0) sb.Append($" {was:0}"); if (i == 150 && kmh == 10f) rec = 1 - was / 900; if (kmh == 0f) smooth &= was == 900; } }
-            Expect($"wheel {lk} recovery {rec:0.00}{sb}", smooth && (bus ? rec > .5f && rec < .72f : rec > .7f && rec < .88f)); B.Speed = 0; B.SteerWheelDeg = 0; B.EngineOn = false;
+            foreach (float kmh in new[] { 0f, 4f, 10f, 20f, -5f }) { B.SteerWheelDeg = 900; B.Speed = kmh / 3.6f; sb.Append($" {kmh}km/h:"); B.SteerWheelDeg = 0; B.ReleaseWheel(1f); B.SteerWheelDeg = 900; float was = 900; for (int i = 1; i <= 300; i++) { B.ReleaseWheel(.02f); smooth &= B.SteerWheelDeg <= was + .01f && was - B.SteerWheelDeg < 14f && B.SteerWheelDeg >= 0; was = B.SteerWheelDeg; if (i % 50 == 0) sb.Append($" {was:0}"); if (kmh == 10f && rec == 0 && was <= 10f) rec = i * .02f; if (kmh == 0f) smooth &= was == 900; } }
+            Expect($"wheel {lk} recovery {rec:0.00}{sb}", smooth && (bus ? rec > 2.2f && rec < 3.1f : rec > 1.7f && rec < 2.4f));
+            System.Action<float, float> stick = (x, sec) => { for (float q = 0; q < sec; q += .02f) B.StickWheel(x, .02f); }; float half = Mathf.Pow(.5f, 1.5f) * 900;
+            B.SteerWheelDeg = 0; B.Speed = 10 / 3.6f; stick(1, 3); float a1 = B.SteerWheelDeg; stick(.5f, 3); float a2 = B.SteerWheelDeg; stick(-.5f, 3); float a3 = B.SteerWheelDeg; B.Speed = 0; stick(-.2f, 2); float a4 = B.SteerWheelDeg; stick(.5f, 3); float a5 = B.SteerWheelDeg;
+            Expect($"stick angle {a1:0} {a2:0} {a3:0} stopped {a4:0} {a5:0}", a1 == 900 && Mathf.Abs(a2 - half) < 1 && Mathf.Abs(a3 + half) < 1 && Mathf.Abs(a4 + half) < 1 && Mathf.Abs(a5 - half) < 1); B.Speed = 0; B.SteerWheelDeg = 0; B.EngineOn = false;
         }
         R.GoMenu(); yield return Fr(.2f); Tx("k:exam"); yield return Fr(.4f); Expect("exam started", R.St == SimRoot.State.Driving && R.AwaitOrder);
         Tx("k:belt"); Tx("c:1"); yield return Fr(.5f); Expect("belt, clutch " + B.ClutchPedal.ToString("0.00"), B.Belt && B.ClutchPedal > .95f);
@@ -368,6 +386,7 @@ public class SelfTest : MonoBehaviour
                     yield return null;
                 }
             }
+            yield return CourseLook("bus", new Vector3(70f, 118f, 46f), 48); R.GoMenu();
             L($"QUICK before: connected {GamePad.Connected} active {GamePad.Active}");
             R.StartPractice(0); yield return null; yield return null; yield return Shot2("q_key");
             GamePad.Simulated = default(PadState); yield return null; yield return null; L($"QUICK plugged, untouched: connected {GamePad.Connected} active {GamePad.Active} msg {R.BusMsg}"); yield return Shot2("q_pad");
@@ -380,7 +399,7 @@ public class SelfTest : MonoBehaviour
                 Switch(lk); yield return Fr(.2f);
                 L($"QUICK switch {lk}: tasks {C.Tasks.Count} route {C.RouteLength:0}m auto {B.Spec.AutoTransmission} len {B.Spec.Length:0.00}m w {B.Spec.Width:0.00}m");
             }
-            Switch(LicenseKind.Class1Manual); yield return Fr(.2f); yield return Shot2("q_menu_c1m");
+            Switch(LicenseKind.Class1Manual); yield return CourseLook("reg", new Vector3(58f, 102f, 41f), 48); R.GoMenu(); yield return Fr(.2f); yield return Shot2("q_menu_c1m");
             R.StartPractice(1); B.Headlight = true; yield return Fr(.2f); yield return Shot2("q_truck_cab");
             {
                 var cam = R.Rig.Main; R.Rig.enabled = false; var bt = B.transform;

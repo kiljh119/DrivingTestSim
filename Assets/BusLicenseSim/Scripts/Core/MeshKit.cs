@@ -100,24 +100,6 @@ namespace BusSim
             return textMat;
         }
 
-        /// <summary>다각형(시계/반시계 무관) 안쪽으로 두께 w, 높이 h 의 연석을 세운다.</summary>
-        public static void AddCurb(Batch b, List<Vector2> poly, float w, float h, bool inward)
-        {
-            float sg = (Geo.SignedArea(poly) > 0 ? 1f : -1f) * (inward ? 1f : -1f);
-            var inner = Offset(poly, w * sg);
-            int n = poly.Count;
-            for (int i = 0; i < n; i++)
-            {
-                int k = (i + 1) % n;
-                int a0 = b.Add(Geo.To3(poly[i], -0.02f)), a1 = b.Add(Geo.To3(poly[k], -0.02f));
-                int b0 = b.Add(Geo.To3(poly[i], h)), b1 = b.Add(Geo.To3(poly[k], h));
-                b.TwoSided(a0, a1, b1); b.TwoSided(a0, b1, b0);
-                int c0 = b.Add(Geo.To3(poly[i], h)), c1 = b.Add(Geo.To3(poly[k], h));
-                int d0 = b.Add(Geo.To3(inner[i], h)), d1 = b.Add(Geo.To3(inner[k], h));
-                b.TriUp(c0, c1, d1); b.TriUp(c0, d1, d0);
-            }
-        }
-
         /// <summary>닫힌 다각형을 왼쪽(반시계면 안쪽)으로 d 만큼 옮긴다.</summary>
         public static List<Vector2> Offset(List<Vector2> p, float d)
         {

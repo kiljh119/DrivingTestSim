@@ -14,53 +14,16 @@ namespace BusSim
             return MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(p, h * 0.5f), new Vector3(r * 2, h * 0.5f, r * 2), m);
         }
 
-        void SpeedSign(Frame f, float x, float y, bool minimum)
-        {
-            Vector2 p = f.W(x, y); Pole(p, 2.9f, 0.035f, Steel, "속도제한 표지판 기둥");
-            Quaternion face = Quaternion.LookRotation(f.Fwd3), disc = face * Quaternion.Euler(90, 0, 0);
-            Vector3 top = Geo.To3(p, 2.55f) - f.Fwd3 * 0.06f;
-            MeshKit.Prim(PrimitiveType.Cylinder, root, top, new Vector3(0.75f, 0.012f, 0.75f), MeshKit.Lit(minimum ? new Color(0.08f, 0.2f, 0.6f) : new Color(0.75f, 0.06f, 0.06f), 0.4f), disc);
-            if (!minimum) MeshKit.Prim(PrimitiveType.Cylinder, root, top - f.Fwd3 * 0.008f, new Vector3(0.57f, 0.012f, 0.57f), MeshKit.Lit(new Color(0.95f, 0.95f, 0.95f), 0.3f), disc);
-            MeshKit.Text(root, "20", top - f.Fwd3 * 0.04f, face, 0.32f, minimum ? Color.white : Color.black);
-            if (minimum) MeshKit.Prim(PrimitiveType.Cube, root, top - f.Fwd3 * 0.02f + Vector3.down * 0.2f, new Vector3(0.36f, 0.035f, 0.01f), MeshKit.Lit(Color.white), face);
-        }
-
-        void BoardSign(Frame f, float x, float y, string text, Color plate, Color textColor)
-        {
-            Vector2 p = f.W(x, y); Pole(p, 2.9f, 0.035f, Steel, "안내 표지판 기둥");
-            Quaternion face = Quaternion.LookRotation(f.Fwd3); Vector3 top = Geo.To3(p, 2.45f) - f.Fwd3 * 0.06f;
-            MeshTools.Box(root, top, new Vector3(1.05f, 0.72f, 0.03f), 0.012f, MeshKit.Lit(plate, 0.35f), face);
-            MeshKit.Text(root, text, top - f.Fwd3 * 0.03f, face, 0.19f, textColor);
-        }
-
         void IntersectionFurniture()
         {
-            // 신호등: 건너편 오른쪽 황색 기둥 + 가로대, 4색(적·황·좌회전·녹)
+            // 신호등: 건너편 오른쪽 기둥 + 가로대, 4색(적·황·좌회전·녹)
             SignalHead(new Frame(V(65.0f, 54.2f), N), 3.4f, 0);
             SignalHead(new Frame(V(61.0f, 39.0f), S), 3.4f, 0);
             SignalHead(new Frame(V(55.6f, 48.5f), Wst), 3.2f, 1);
             SignalHead(new Frame(V(69.2f, 45.3f), E), 3.2f, 1);
-            BoardSign(new Frame(V(64.3f, 32f), N), 3.2f, 0f, "+ 교차로", SignYellow, Color.black);
-            BoardSign(new Frame(V(78f, 48.5f), Wst), 3.0f, 0f, "+ 교차로", SignYellow, Color.black);
+            Sign(new Frame(V(64.3f, 32f), N), 3.2f, 0f, "cross", "p_cross");
+            Sign(new Frame(V(78f, 48.5f), Wst), 3.0f, 0f, "cross", "p_cross");
             C.Signal.Apply();
-        }
-
-        void SignalHead(Frame f, float poleX, int axis)
-        {
-            var pm = MeshKit.Lit(new Color(0.85f, 0.6f, 0.08f), 0.4f); var blk = MeshKit.Lit(new Color(0.05f, 0.05f, 0.05f), 0.3f);
-            Quaternion face = Quaternion.LookRotation(f.Fwd3);
-            Pole(f.W(poleX, 0f), 4.6f, 0.085f, pm, "신호등 지주");
-            MeshKit.Prim(PrimitiveType.Cube, root, Geo.To3(f.W(poleX * 0.5f - 0.3f, 0f), 4.45f), new Vector3(poleX + 0.8f, 0.09f, 0.09f), pm, face);
-            MeshTools.Box(root, Geo.To3(f.W(-0.1f, -0.1f), 4.1f), new Vector3(1.62f, 0.44f, 0.22f), 0.05f, blk, face);
-            var hoodMesh = MeshTools.Lathe(new[] { V(0f, 0.175f), V(0.2f, 0.175f), V(0.2f, 0.165f), V(0f, 0.165f) }, 20);
-            var lamps = new Renderer[4];
-            for (int i = 0; i < 4; i++)
-            {
-                Vector2 p = f.W(-0.1f + (-0.57f + i * 0.38f), -0.23f);
-                lamps[i] = MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(p, 4.1f), new Vector3(0.31f, 0.012f, 0.31f), blk, face * Quaternion.Euler(90, 0, 0)).GetComponent<Renderer>();
-                MeshTools.Obj("Hood", root, hoodMesh, blk, Geo.To3(p, 4.1f), face * Quaternion.Euler(0, 90, 0));
-            }
-            C.Signal.Add(lamps, axis);
         }
 
         void Rail(Vector2 a, Vector2 b)

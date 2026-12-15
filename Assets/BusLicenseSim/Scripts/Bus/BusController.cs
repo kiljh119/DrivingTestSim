@@ -175,24 +175,42 @@ namespace BusSim
 
         // ───────────────────── 입력 ─────────────────────
         /// <summary>
-        /// 손을 놓았을 때 앞바퀴 복원력으로 핸들이 풀리는 속도(도/초). 바퀴가 굴러야 풀리고, 빠를수록·많이 감을수록 빨리 풀린다.
-        /// 기준: 승용차는 10km/h 에서 끝까지 감았다 놓으면 3초에 약 75% 복원(SAE 2026-26-0573). 버스는 그보다 느리게 잡은 추정값.
+        /// 손을 놓았을 때 핸들이 풀리는 속도(도/초). 바퀴가 굴러야 풀리고 빠를수록 빨리 풀린다. 거의 일정한 속도로 풀리다가
+        /// 가운데 근처에서만 살짝 느려져 정확히 똑바로 선다(BeamNG.drive 와 같은 모양. 그쪽은 약 990도/초로 더 빠르다).
+        /// 속도값은 추정: 끝까지 감은 핸들이 10km/h 에서 승용차 약 2초, 버스 약 2.6초.
         /// </summary>
         float AlignRate()
         {
-            float v = Mathf.Abs(Speed), a = Mathf.Abs(SteerWheelDeg) - 4f; // 마지막 몇 도는 마찰로 남는다
-            if (v < 0.15f || a <= 0f) return 0f;
-            bool bus = Spec.Style == VehicleStyle.Bus;
-            float r = (bus ? 345f : 440f) * v / (v + 2f) * (float)System.Math.Tanh(a / (bus ? 300f : 260f));
-            if (Speed < 0f) r *= 0.35f;  // 후진에서는 복원력이 약하다
+            float v = Mathf.Abs(Speed), a = Mathf.Abs(SteerWheelDeg);
+            if (v < 0.15f || a < 0.01f) return 0f;
+            float r = (Spec.Style == VehicleStyle.Bus ? 450f : 560f) * (1f - Mathf.Exp(-v / 1.2f)) * Mathf.Clamp01(0.2f + a / 110f);
+            if (Speed < 0f) r *= 0.6f;   // 후진에서는 복원력이 약하다
             if (!EngineOn) r *= 0.4f;    // 파워 스티어링이 꺼져 뻑뻑함
             return -Mathf.Sign(SteerWheelDeg) * r;
+        }
+
+        /// <summary>
+        /// 패드 스틱: 기울인 만큼이 핸들 각도다(유로트럭·BeamNG 등과 같은 방식). 감을 때는 손으로 돌리는 속도,
+        /// 스틱을 덜 기울이면 그 각도까지 저절로 풀린다. 멈춰 있을 때는 풀리지 않으므로 반대로 기울여 되감는다.
+        /// </summary>
+        public void StickWheel(float lx, float dt)
+        {
+            float goal = Mathf.Sign(lx) * Mathf.Pow(Mathf.Abs(lx), 1.5f) * Spec.SteeringLock, d = goal - SteerWheelDeg;
+            if (goal * SteerWheelDeg > 0f && Mathf.Abs(goal) < Mathf.Abs(SteerWheelDeg))
+            {
+                ReleaseWheel(dt);
+                if (Mathf.Abs(SteerWheelDeg) < Mathf.Abs(goal) || SteerWheelDeg == 0f) { SteerWheelDeg = goal; steerRate = 0f; }
+                return;
+            }
+            float was = SteerWheelDeg;
+            TurnWheel(Mathf.Sign(d) * Mathf.Min(520f, 40f + Mathf.Abs(d) * 8f), dt);
+            if ((goal - was) * (goal - SteerWheelDeg) <= 0f) { SteerWheelDeg = goal; steerRate = 0f; }
         }
 
         /// <summary>핸들에서 손을 놓은 상태로 dt 만큼 진행.</summary>
         public void ReleaseWheel(float dt)
         {
-            steerRate = Mathf.Lerp(steerRate, AlignRate(), 1f - Mathf.Exp(-dt / 0.2f));
+            steerRate = Mathf.Lerp(steerRate, AlignRate(), 1f - Mathf.Exp(-dt / 0.1f));
             if (Mathf.Abs(Speed) < 0.15f) steerRate = 0f;
             float was = SteerWheelDeg; SteerWheelDeg += steerRate * dt;
             if (was * SteerWheelDeg < 0f) { SteerWheelDeg = 0f; steerRate = 0f; }
@@ -201,7 +219,7 @@ namespace BusSim
         /// <summary>손으로 돌림. 푸는 방향이면 복원력이 보태진다.</summary>
         void TurnWheel(float rate, float dt)
         {
-            float al = AlignRate(); if (al * rate > 0f) rate = Mathf.Sign(rate) * Mathf.Min(620f, Mathf.Abs(rate) + Mathf.Abs(al) * 0.6f);
+            float al = AlignRate(); if (al * rate > 0f) rate = Mathf.Sign(rate) * Mathf.Min(720f, Mathf.Abs(rate) + Mathf.Abs(al) * 0.6f);
             if (steerRate * rate < 0f) steerRate = 0f;
             steerRate = Mathf.MoveTowards(steerRate, rate, 4000f * dt);
             SteerWheelDeg = Mathf.Clamp(SteerWheelDeg + steerRate * dt, -Spec.SteeringLock, Spec.SteeringLock);
@@ -249,7 +267,7 @@ namespace BusSim
             if (PhoneDash.Steering) SteerWheelDeg = Mathf.MoveTowards(SteerWheelDeg, Mathf.Clamp(PhoneDash.SteerDeg, -Spec.SteeringLock, Spec.SteeringLock), 1200f * dt);
             else if (GamePad.Held(Pad.L3)) { steerRate = 0f; SteerWheelDeg = Mathf.MoveTowards(SteerWheelDeg, 0f, Mathf.Min(480f, 30f + Mathf.Abs(SteerWheelDeg) * 5f) * dt); }
             else if (pad.LX != 0f && steerIn == 0f)
-                TurnWheel(Mathf.Sign(pad.LX) * Mathf.Pow(Mathf.Abs(pad.LX), 1.7f) * 480f, dt);
+                StickWheel(pad.LX, dt);
             else if (steerIn != 0f)
                 TurnWheel(steerIn * 420f, dt);
             else if (!grip) ReleaseWheel(dt);

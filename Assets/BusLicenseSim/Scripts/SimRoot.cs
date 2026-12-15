@@ -43,6 +43,7 @@ namespace BusSim
         Vector2 prepPos;
         ReflectionProbe reflection;
         GameObject worldHolder;
+        public RouteGuide Guide;
 
         void Awake()
         {
@@ -85,6 +86,7 @@ namespace BusSim
             worldHolder.transform.SetParent(transform, false);
 
             Course = CourseBuilder.Build(worldHolder.transform, kind);
+            Guide = RouteGuide.Create(worldHolder.transform, Course);
 
             var busGo = new GameObject("Vehicle_" + kind);
             busGo.transform.SetParent(worldHolder.transform, false);
@@ -297,6 +299,7 @@ namespace BusSim
             PhoneDash.Poll();
             PhoneMenu();
             Tick();
+            Guide.Tick(Bus, Exam, St == State.Driving || St == State.Paused);
             Haptics.Tick(Bus, St == State.Driving, Time.unscaledDeltaTime);
             PhoneDash.Publish(this);
         }
@@ -338,6 +341,7 @@ namespace BusSim
                 if (GameInput.Down(K.Escape)) { GoMenu(); return; }
                 if (GameInput.Down(K.Backspace)) { Retry(); return; }
                 if (GamePad.Pressed(Pad.Back) || (GamePad.Pressed(Pad.Start) && !AwaitOrder)) { St = State.Paused; return; }
+                if (GameInput.Down(K.G)) { RouteGuide.On = !RouteGuide.On; BusMsg = RouteGuide.On ? "길 안내 켜짐" : "길 안내 꺼짐 — 실제 시험장처럼 노면 화살표를 보고 갑니다"; BusMsgT = 3f; }
                 Rig.HandleInput();
                 Bus.HandleInput(dt);
                 Bus.Simulate(dt);

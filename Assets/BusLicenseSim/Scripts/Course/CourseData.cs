@@ -107,6 +107,7 @@ namespace BusSim
         public EmergencyTask Emergency;
         public readonly List<HillRegion> Hills = new List<HillRegion>();
         public readonly List<ExamTask> Tasks = new List<ExamTask>();
+        public readonly List<RouteLeg> Legs = new List<RouteLeg>(); // 길 안내용 경로
         public Pose StartPose;
         public float RouteLength;
         public Vector3 Center;

@@ -11,7 +11,7 @@ namespace BusSim
         W, A, S, D, Up, Down, Left, Right,
         LShift, LCtrl,
         D1, D2, D3, D4, D5, D6, D0,
-        R, N, I, P, Q, E, H, B, X, C, M, V, T,
+        R, N, I, P, Q, E, H, B, X, C, M, V, T, G,
         Z, L, K, J,
         Enter, Backspace, Escape, F1, F11, Tab, Space
     }
@@ -53,6 +53,7 @@ namespace BusSim
                 case K.M: return Key.M;
                 case K.V: return Key.V;
                 case K.T: return Key.T;
+                case K.G: return Key.G;
                 case K.Z: return Key.Z;
                 case K.L: return Key.L;
                 case K.K: return Key.K;
@@ -134,6 +135,7 @@ namespace BusSim
                 case K.M: return KeyCode.M;
                 case K.V: return KeyCode.V;
                 case K.T: return KeyCode.T;
+                case K.G: return KeyCode.G;
                 case K.Z: return KeyCode.Z;
                 case K.L: return KeyCode.L;
                 case K.K: return KeyCode.K;
