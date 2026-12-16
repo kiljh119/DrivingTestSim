@@ -451,7 +451,7 @@ public class SelfTest : MonoBehaviour
         int f0 = Time.frameCount; float w0 = Time.realtimeSinceStartup; yield return Fr(2f); L($"ROAD fps {(Time.frameCount - f0) / (Time.realtimeSinceStartup - w0):0}");
         RoadDrive(rc);
         foreach (var k in new[] { "B", "C", "D" }) { if (!rc.Courses.ContainsKey(k)) continue; R.SetRoad(true, k); Bind(); var rk = (RoadCourse)C; R.StartPractice(0); yield return Fr(0.5f); L($"ROAD course {k} route {rk.RouteLength:0}m start {rk.StartPose.P}"); RoadDrive(rk);
-            foreach (float sq in k == "D" ? new[] { 40f, 230f, 560f, 3400f } : new[] { 40f, 2000f })
+            foreach (float sq in k == "D" ? new[] { 40f, 560f, 2250f, 2420f, 2560f, 3400f } : new[] { 40f, 2000f })
             {
                 B.ResetTo(rk.PoseAt(sq), true, true, 0f); for (int i = 0; i < 30; i++) B.Simulate(DT); R.Rig.enabled = true; R.Rig.CurrentMode = CameraRig.Mode.Driver; yield return Shot($"r{k}_{sq:0}_d", 6);
                 R.Rig.enabled = false; var cm = R.Rig.Main; cm.fieldOfView = 60; cm.transform.position = B.transform.position + Geo.To3(-Geo.Fwd(B.Heading) * 45f, 28f); cm.transform.LookAt(B.transform.position + Geo.To3(Geo.Fwd(B.Heading) * 40f, 0f)); yield return Shot($"r{k}_{sq:0}_a", 3); R.Rig.enabled = true;
@@ -507,7 +507,7 @@ public class SelfTest : MonoBehaviour
         }
         // 로드뷰와 같은 자리에서 본 모습(카카오맵 2026년 6~7월과 나란히 비교): (위치 x, y, 눈높이, 바라보는 방위각°(북=0, 동=90), 이름)
         R.Rig.enabled = false;
-        foreach (var v in new[] { new Vector4(118f, 3f, 260f, 0f), new Vector4(118f, -40f, 300f, 1f), new Vector4(30f, -76f, 20f, 2f), new Vector4(30f, -76f, 140f, 3f), new Vector4(30f, -76f, 230f, 4f), new Vector4(720.8f, -1248f, 81f, 5f), new Vector4(679f, -745.7f, 149f, 6f), new Vector4(316.8f, -640.1f, 200f, 7f), new Vector4(722.2f, -1417.5f, 186f, 8f), new Vector4(1563.9f, -2014f, 135f, 9f) })
+        foreach (var v in new[] { new Vector4(118f, 3f, 260f, 0f), new Vector4(118f, -40f, 300f, 1f), new Vector4(30f, -76f, 20f, 2f), new Vector4(30f, -76f, 140f, 3f), new Vector4(30f, -76f, 230f, 4f), new Vector4(720.8f, -1248f, 81f, 5f), new Vector4(679f, -745.7f, 149f, 6f), new Vector4(316.8f, -640.1f, 200f, 7f), new Vector4(722.2f, -1417.5f, 186f, 8f), new Vector4(1563.9f, -2014f, 135f, 9f), new Vector4(-163.9f, -873.5f, 359f, 10f), new Vector4(-187.8f, -873.5f, 180f, 11f), new Vector4(-184.3f, -588f, 178f, 12f), new Vector4(-187.8f, -604.1f, 290f, 13f), new Vector4(-97.5f, -305.1f, 48f, 14f), new Vector4(-57.9f, -279.8f, 136f, 15f), new Vector4(15.3f, -185.6f, 300f, 16f), new Vector4(48.4f, -177.7f, 100f, 17f), new Vector4(196f, 560f, 20f, 18f), new Vector4(196f, 560f, 300f, 19f), new Vector4(205f, 300f, 60f, 20f), new Vector4(190f, 700f, 330f, 21f), new Vector4(120f, 300f, 170f, 22f), new Vector4(330f, 225f, 260f, 23f) })
         {
             var cam = R.Rig.Main; Vector2 p = new Vector2(v.x, v.y); float az = v.z * Mathf.Deg2Rad; cam.fieldOfView = 70;
             cam.transform.position = Geo.To3(p, rc.Ground(p) + 2.5f); cam.transform.rotation = Quaternion.LookRotation(new Vector3(Mathf.Sin(az), 0.08f, Mathf.Cos(az)));

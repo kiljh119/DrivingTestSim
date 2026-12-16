@@ -478,6 +478,12 @@ for e in DB:
     elif t.get('landuse') in ('grass', 'forest', 'village_green', 'cemetery', 'flowerbed') or t.get('natural') == 'wood' or t.get('leisure') in ('park', 'garden'):
         if len(p) > 3: green.append(Polygon(p).buffer(0))
     elif t.get('railway') in ('light_rail', 'rail'): rails.append((LineString(p), t))
+# 지도(OSM)에 빠진 건물: 위성사진을 보고 윤곽을 땄다(course_a.py TRACED: 가운데 x, y, 동서 길이, 남북 길이, 회전°, 태그)
+for i, (cx, cy, L, Wd, ang, tg) in enumerate(getattr(A, 'TRACED', [])):
+    tg = dict(tg); sp = tg.pop('spec', None); oid = 9_000_000_000 + i
+    g = shapely.affinity.rotate(box(cx - L / 2, cy - Wd / 2, cx + L / 2, cy + Wd / 2), ang, origin=(cx, cy))
+    if sp: A.REAL[oid] = dict(spec=sp)
+    bl.append((g, tg, oid))
 
 
 def num(v):
@@ -580,10 +586,10 @@ COURSE = {}
 BRG = []
 for e in WAYS:
     t = e['tags']; h = t['highway']
-    if t.get('bridge') != 'yes' or t.get('name') in A.NAMES.values() or t.get('name') == '강남대지하차도': continue
+    if t.get('bridge') != 'yes' or t.get('name') in A.NAMES.values() or t.get('name') in ('강남대지하차도', '신갈제1고가도로'): continue  # 신갈제1고가도로는 FLYOVERS 로 따로 짓는다
     if h not in ('motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'footway'): continue
     l = LineString([N[i] for i in e['nodes']])
-    if l.distance(axis) > 15 or l.intersection(own).length > .5 * l.length: continue
+    if l.distance(axis) > 15 or (h != 'footway' and l.intersection(own).length > .5 * l.length): continue  # 육교는 길을 가로지르니 이 검사에서 뺀다
     w = {'motorway': 3.5 * int(t.get('lanes', 3)) + 3, 'footway': 3.4}.get(h, 9.5 if h.endswith('_link') else 3.4 * int(t.get('lanes', 2)) + 2.5)
     BRG.append((np.array(l.coords), w, 6.2 if h == 'footway' else 7.6))
 print('다리', len(BRG))
@@ -701,5 +707,25 @@ w('i', len(COURSE))  # 코스별 경로(A 포함): 이름, 점 수, 점(x, y, �
 for k, (c, ct, fin) in COURSE.items(): st(k); w('i', len(c)); arr(c); arr(ct, 'i'); arr(fin)
 w('i', len(BRG))  # 위를 지나는 다리: 점 수, 점, 폭, 아래 도로에서 상판 윗면까지 높이
 for c, wd, ht in BRG: w('i', len(c)); arr(c); w('ff', wd, ht)
+# 코스 가까이 지나는 고속도로·연결로(달리지는 않고 보이기만): 우리 도로와 겹치는 부분은 잘라 낸다
+XR = []; yax = LineString(np.stack([REF['Y'].x, REF['Y'].y], 1)[::10]); cutp = pave.buffer(2.0)
+for e in WAYS:
+    t = e['tags']; h = t['highway']
+    if h not in ('motorway', 'motorway_link', 'trunk', 'trunk_link') or t.get('name') in A.NAMES.values(): continue
+    l = LineString([N[i] for i in e['nodes']])
+    if l.distance(yax) > 650: continue
+    if t.get('bridge') == 'yes' and l.distance(axis) <= 15: continue  # 우리 길을 넘는 다리는 BRG 가 그린다
+    ln = int(num(t.get('lanes')) or (2 if h in ('motorway', 'trunk') else 1)); wd = 3.5 * ln + (3.0 if h == 'motorway' else 1.6)
+    for g in getattr(l.difference(cutp), 'geoms', [l.difference(cutp)]):
+        if g.is_empty or g.length < 8: continue
+        c = np.array(g.segmentize(6.0).coords); XR.append((c, wd, ln, 1 if h == 'motorway' else 0))
+print('고속도로 조각', len(XR))
+w('i', len(A.FLYOVERS))  # 고가차도: 점 수, 점, 상판 높이, 옹벽(1)/교각(0), 폭
+for r, prof, wd in A.FLYOVERS:
+    ss = np.arange(prof[0][0], prof[-1][0] + .1, 3.0); ks, hs, kk = zip(*prof)
+    pts = np.array([REF[r].at(q, 0.0) for q in ss])[:, :2]; hh = np.interp(ss, ks, hs); kd = [int(kk[max(i for i in range(len(ks)) if ks[i] <= q + 1e-6)]) for q in ss]
+    w('i', len(ss)); arr(pts); arr(hh); arr(kd, 'i'); w('f', wd)
+w('i', len(XR))  # 보이기만 하는 고속도로: 점 수, 점, 폭, 차로 수, 중앙 방호벽(1)
+for c, wd, ln, mb in XR: w('i', len(c)); arr(c); w('fii', wd, ln, mb)
 os.makedirs(os.path.dirname(OUT), exist_ok=True); open(OUT, 'wb').write(f.getvalue()); print('저장', len(f.getvalue()) // 1024, 'KB', '차로', len(LANES))
 pickle.dump(dict(COURSE=COURSE, LAY=dict(LAY), LANES=LANES, RT=RT, pave=pave, BUILD=BUILD, BID=BID, TREE=TREE, KEY=KEY, trench=openT), open(os.path.join(SRC, 'out.pkl'), 'wb'))

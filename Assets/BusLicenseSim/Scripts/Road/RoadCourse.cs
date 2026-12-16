@@ -99,6 +99,12 @@ namespace BusSim
             if (r.BaseStream.Position < r.BaseStream.Length)
             {
                 Bridges = new Bridge[I()]; for (int i = 0; i < Bridges.Length; i++) Bridges[i] = new Bridge { P = V2s(), W = F(), H = F() };
+                if (r.BaseStream.Position < r.BaseStream.Length)
+                {
+                    Flyovers = new Flyover[I()];
+                    for (int i = 0; i < Flyovers.Length; i++) { int n = I(); var fo = new Flyover { P = V2s(n), H = new float[n] }; for (int j = 0; j < n; j++) fo.H[j] = F(); fo.Wall = Is(n); fo.W = F(); Flyovers[i] = fo; }
+                    if (r.BaseStream.Position < r.BaseStream.Length) { Scenery = new SceneRoad[I()]; for (int i = 0; i < Scenery.Length; i++) Scenery[i] = new SceneRoad { P = V2s(), W = F(), Lanes = I(), Barrier = I() == 1 }; }
+                }
             }
             r.Close(); bytes = null;
             if (!Courses.ContainsKey("A")) Courses["A"] = new CourseRoute { P = Route, Dz = RouteDz, S = RouteS, Tag = RouteTag, Finish = Finish };
@@ -111,6 +117,12 @@ namespace BusSim
         }
 
         public struct Bridge { public Vector2[] P; public float W, H; }
+        /// <summary>우리 길 가운데 솟은 고가차도: 점마다 상판 윗면 높이(땅에서), 옹벽(1)인지 교각 다리(0)인지.</summary>
+        public class Flyover { public Vector2[] P; public float[] H; public int[] Wall; public float W; public readonly List<Vector2> Piers = new List<Vector2>(); }
+        public Flyover[] Flyovers = new Flyover[0];
+        /// <summary>코스 가까이 지나는 고속도로·연결로(보이기만 한다).</summary>
+        public struct SceneRoad { public Vector2[] P; public float W; public int Lanes; public bool Barrier; }
+        public SceneRoad[] Scenery = new SceneRoad[0];
         /// <summary>코스 위를 지나는 다리(고속도로·고가차로·육교).</summary>
         public Bridge[] Bridges = new Bridge[0];
         public class CourseRoute { public Vector2[] P; public float[] Dz, S; public int[] Tag; public Vector2 Finish; }
@@ -257,6 +269,21 @@ namespace BusSim
             {
                 var a = Tunnel[i - 1]; var b = Tunnel[i]; if (b.S < Wall0 || a.S > Wall1) continue; int lv = Open((a.S + b.S) * 0.5f) ? 2 : 1;
                 Put(a.C + a.R * (a.L - 0.2f), b.C + b.R * (b.L - 0.2f), 0.18f, "지하차도 벽", lv); Put(a.C + a.R * (a.Rt + 0.2f), b.C + b.R * (b.Rt + 0.2f), 0.18f, "지하차도 벽", lv);
+            }
+            foreach (var fo in Flyovers) // 고가차도: 옹벽 구간은 양옆 벽, 다리 구간은 교차로를 피해 교각
+            {
+                float hw = fo.W * 0.5f, acc = 0f, next = 0f;
+                for (int i = 1; i < fo.P.Length; i++)
+                {
+                    Vector2 a = fo.P[i - 1], b = fo.P[i], d = (b - a).normalized, n = new Vector2(d.y, -d.x); acc += (b - a).magnitude;
+                    if (fo.Wall[i] == 1 && fo.Wall[i - 1] == 1) { Put(a + n * hw, b + n * hw, 0.25f, "고가차도 옹벽", 0); Put(a - n * hw, b - n * hw, 0.25f, "고가차도 옹벽", 0); }
+                    else if (fo.Wall[i] == 1) Put(b + n * hw, b - n * hw, 0.25f, "고가차도 옹벽", 0); // 옹벽이 시작되는 앞면
+                    else if (acc >= next)
+                    {
+                        bool nearJ = false; foreach (var J in Junctions) if ((J.C - b).sqrMagnitude < 34f * 34f) nearJ = true;
+                        if (!nearJ) { fo.Piers.Add(b); Put(b + d * 0.8f, b - d * 0.8f, 0.9f, "고가차도 교각", 0); next = acc + 26f; }
+                    }
+                }
             }
             foreach (var t in Trees) Put(new Vector2(t.x, t.y), new Vector2(t.x, t.y), 0.14f * t.z, "가로수", 0);
             foreach (var t in Lamps) Put(new Vector2(t.x, t.y), new Vector2(t.x, t.y), 0.1f, "가로등", 0);

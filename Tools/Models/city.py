@@ -16,6 +16,7 @@
 #   pitch [색, 높이]  경사 지붕(주택)
 #   front [x, y]  정면이 보는 방향(없으면 경로 쪽 모든 긴 벽)
 #   chamfer m  모서리를 깎은 거리(팔각 탑)
+#   canopy [dx, dy, 너비, 깊이, 높이, 지붕 색, 띠 색]  주유소 지붕(front 쪽을 깊이 방향으로)
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
 
@@ -78,6 +79,22 @@ def wall_panel(bid, mat, a, b, z0, z1, n, holes, depth=0.18, glass=None, frame=N
             for hh in (h0 + 0.03, h1 - 0.03): box(f, P((s0 + s1) / 2, hh) + d * 0.8, s1 - s0, 0.06, 0.06, (u, n))
 
 
+def canopy(b, bid, cen, fronts):
+    """주유소 지붕: canopy = [건물 가운데에서 dx, dy, 너비, 깊이, 높이, 지붕 색, 띠 색]. front 쪽이 깊이 방향(길 쪽)."""
+    cp = b.get('canopy')
+    if not cp: return
+    dx, dy, cw, cd, chh, ccol, cband = cp; u = fronts[0] if fronts else Vector((0, 1, 0)); v = Vector((u.y, -u.x, 0)); c0 = cen + Vector((dx, dy, 0))
+    box(bm_of(bid, 'w_panel_' + hexc(ccol)), c0 + Vector((0, 0, chh + 0.45)), cw, cd, 0.9, (v, u))
+    for sd in (1, -1): box(bm_of(bid, 's_' + hexc(cband)), c0 + u * (sd * (cd / 2 + 0.04)) + Vector((0, 0, chh + 0.5)), cw + 0.1, 0.1, 0.55, (v, u))  # 앞뒤 색 띠
+    for sx in (-0.3, 0.3):
+        box(bm_of(bid, 'w_panel_' + hexc(ccol)), c0 + v * (sx * cw) + Vector((0, 0, chh / 2)), 0.6, 0.6, chh, (v, u))  # 기둥
+        box(bm_of(bid, 'f_9aa0a4'), c0 + v * (sx * cw) + u * 1.6 + Vector((0, 0, 0.8)), 1.2, 0.7, 1.6, (v, u))  # 주유기
+    if b.get('lv') == 0:  # 지도 윤곽이 마당 전체일 때: 지붕 뒤 작은 사무동
+        ow = min(cw * 0.5, 9.0)
+        box(bm_of(bid, 'w_panel_' + hexc(ccol)), c0 - u * (cd / 2 + 3.5) + Vector((0, 0, 2.1)), ow, 5.0, 4.2, (v, u))
+        box(bm_of(bid, 'g_4a6a7a'), c0 - u * (cd / 2 + 0.95) + Vector((0, 0, 1.6)), ow - 1.0, 0.1, 2.4, (v, u))
+
+
 def build(b):
     bid = 'b%d' % b['id']; P = [Vector((x, y, 0)) for x, y in b['p']]
     ch = b.get('chamfer', 0)
@@ -98,6 +115,7 @@ def build(b):
     fr = b.get('front'); fronts = [Vector((*v, 0)).normalized() for v in (fr if fr and isinstance(fr[0], list) else [fr])] if fr else []
     winside = b.get('winside', win)
     cen = sum(P, Vector()) / N
+    if b.get('lv') == 0: canopy(b, bid, cen, fronts); return  # 지도 윤곽이 주유소 마당 전체: 건물 대신 지붕과 사무동만
     edges = []
     for i in range(N):
         a, c = P[i], P[(i + 1) % N]; e = c - a; L = e.length
@@ -148,6 +166,7 @@ def build(b):
         bm = bm_of(bid, R); vs = [bm.verts.new(p + Vector((0, 0, H + 0.02))) for p in P]
         try: f = bm.faces.new(vs); bmesh.ops.triangulate(bm, faces=[f])
         except ValueError: pass
+    canopy(b, bid, cen, fronts)
     import random; r = random.Random(b['id'])
     for it in rc[1:]:
         s = (2.2, 2.2, 1.8) if it == 'tank' else (3.5, 2.6, 2.4) if it == 'box' else (3.0, 4.0, 2.8)

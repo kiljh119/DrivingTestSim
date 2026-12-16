@@ -101,6 +101,8 @@ namespace BusSim
 
         static Color Hex(string h) { Color c; return ColorUtility.TryParseHtmlString("#" + h, out c) ? c : Color.gray; }
         /// <summary>건물 생성기(Tools/Models/city.py)의 재질: w_종류_색(벽), g_색(유리), f_색(틀), s_색(간판), r_색(지붕), d_색(안쪽).</summary>
+        /// <summary>건물 외벽과 같은 재질(종류: stone·conc·tile·brick·panel·plaster, 색: 16진수).</summary>
+        public static Material CityWall(string kind, string hex) { return CityMat("w_" + kind + "_" + hex); }
         static Material CityMat(string key)
         {
             Material m; if (mats.TryGetValue(key, out m) && m != null) return m;
