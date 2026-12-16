@@ -111,7 +111,7 @@ namespace BusSim
                 float y = 68 + i * 48; Rect(588, y, 110, i == 3 ? 228 : 46, 0x3E5F8A, 4); Rect(588, y + 46, 420, 2, 0xB7C5D6, 5);
                 Text(643, y + 23, lab[i], 21, Color.white, TextAnchor.MiddleCenter, true, 6); Text(712, y + 23, val[i], 22, Ink, TextAnchor.MiddleLeft, false, 6);
             }
-            Text(643, 290, reg ? "80점 이상\n합격" : "80점 이상\n합격", 18, C(0xC9D8EA), TextAnchor.MiddleCenter, false, 6);
+            Text(643, 290, (r.Road != null ? 70 : 80) + "점 이상\n합격", 18, C(0xC9D8EA), TextAnchor.MiddleCenter, false, 6);
             for (int i = 0; i < logs.Length; i++) logs[i] = Text(708, 236 + i * 44, "", 17.5f, C(0xA51D17), TextAnchor.MiddleLeft, false, 6);
             // 아래: 과제 그림 줄
             Rect(0, 456, W, 118, 0x93A9C4, 1); Rect(0, 456, W, 2, 0x5E7896, 2);
@@ -203,15 +203,19 @@ namespace BusSim
         {
             var e = r.Exam; var tasks = r.Course.Tasks; var em = r.Course.Emergency; bool wait = r.AwaitOrder && r.St == SimRoot.State.Driving;
             Set(tMode, r.ExamMode ? "기 능 시 험" : "기 능 연 습");
-            Set(tScore, Mathf.Max(0, e.Score).ToString()); tScore.color = e.Score >= 80 ? C(0x123E86) : C(0xB3261E);
+            Set(tScore, Mathf.Max(0, e.Score).ToString()); tScore.color = e.Score >= e.PassScore ? C(0x123E86) : C(0xB3261E);
             Set(tTime, Clock(e.TimeUsed)); Set(tLost, (100 - Mathf.Max(0, e.Score)).ToString());
             var cur = e.Current; bool emg = em.Active && e.Running;
             Set(tTask, Clock(cur != null && cur.Active ? cur.Elapsed : 0f)); Set(tStep, Mathf.Min(e.CurIndex + 1, tasks.Count) + " / " + tasks.Count);
             for (int i = 0; i < tiles.Count; i++) tiles[i].sharedMaterial = tasks[i].Done ? mGreen : i == e.CurIndex && !wait ? mOrange : mBlue;
             int k = Mathf.Clamp(e.CurIndex, 0, tasks.Count - 1);
-            bigIcon.sharedMaterial = emg ? emergencyIcon : icons[k];
-            bigTile.sharedMaterial = emg ? mRed : tasks[k].Done ? mGreen : cur != null && cur.Active ? mOrange : mBlue;
-            Set(tBig, emg ? "돌발상황" : ShortName(tasks[k]));
+            if (k < 0) { bigIcon.sharedMaterial = emergencyIcon; bigTile.sharedMaterial = mBlue; Set(tBig, "도로주행"); } // 도로주행 코스에는 장내 과제가 없다
+            else
+            {
+                bigIcon.sharedMaterial = emg ? emergencyIcon : icons[k];
+                bigTile.sharedMaterial = emg ? mRed : tasks[k].Done ? mGreen : cur != null && cur.Active ? mOrange : mBlue;
+                Set(tBig, emg ? "돌발상황" : ShortName(tasks[k]));
+            }
             foreach (var d in devs) d.R.sharedMaterial = d.On() ? mOn : d.Warn ? mRed : mOff;
             for (int i = 0; i < logs.Length; i++)
             {

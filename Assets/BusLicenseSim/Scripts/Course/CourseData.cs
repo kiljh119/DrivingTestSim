@@ -132,7 +132,7 @@ namespace BusSim
             AddWall(p2, p3, 0.12f, name); AddWall(p3, p0, 0.12f, name);
         }
 
-        public float Height(Vector2 p)
+        public virtual float Height(Vector2 p)
         {
             float h = 0f;
             for (int i = 0; i < Hills.Count; i++)
@@ -144,7 +144,7 @@ namespace BusSim
         }
 
         /// <summary>바퀴 위치가 연석 위(녹지 섬 내부 또는 외곽 포장면 바깥)인지 판정하고 연석 가장자리 정보를 돌려준다.</summary>
-        public bool CheckCurb(Vector2 p, out float depthOnCurb, out Vector2 edgePt)
+        public virtual bool CheckCurb(Vector2 p, out float depthOnCurb, out Vector2 edgePt)
         {
             Vector2 c;
             if (Pavement != null && !Pavement.Contains(p))
@@ -177,7 +177,7 @@ namespace BusSim
         }
 
         /// <summary>차체 직사각형과 구조물(기둥·가드레일·방호벽·부스·건물) 충돌 해결.</summary>
-        public bool ResolveStructureCollision(Vector2 boxC, Vector2 boxR, Vector2 boxF, float hx, float hz, out Vector2 totalPush, out string hitName)
+        public virtual bool ResolveStructureCollision(Vector2 boxC, Vector2 boxR, Vector2 boxF, float hx, float hz, out Vector2 totalPush, out string hitName)
         {
             totalPush = Vector2.zero;
             hitName = null;
@@ -206,7 +206,7 @@ namespace BusSim
         }
 
         /// <summary>바퀴 중심이 포장면 안쪽인지. margin 만큼은 연석에 걸쳐도 허용.</summary>
-        public bool OnRoad(Vector2 p, float margin)
+        public virtual bool OnRoad(Vector2 p, float margin)
         {
             if (!Pavement.Contains(p) && Geo.DistToPolyline(p, Pavement.Poly, true) > margin) return false;
             for (int i = 0; i < Islands.Count; i++)

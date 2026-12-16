@@ -26,9 +26,10 @@ namespace BusSim
         readonly System.Random rnd = new System.Random(11);
 
         static Vector2 V(float x, float y) { return new Vector2(x, y); }
-        public static CourseData Build(Transform parent, LicenseKind license = LicenseKind.Class1Large)
+        public static CourseData Build(Transform parent, LicenseKind license = LicenseKind.Class1Large, bool road = false)
         {
             var b = new CourseBuilder();
+            if (road && LicenseSpec.IsRegular(license)) return b.RunRoad(parent, license);
             return LicenseSpec.IsRegular(license) ? b.RunRegular(parent, license) : b.Run(parent);
         }
 

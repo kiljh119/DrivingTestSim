@@ -7,7 +7,7 @@ namespace BusSim
     public static class Options
     {
         public static readonly string[] SteerNames = { "느리게", "보통", "빠르게" };
-        static int mouse = -1, clutch = -1, steer = -1;
+        static int mouse = -1, clutch = -1, steer = -1, traffic = -1, manners = -1;
 
         static int Get(ref int v, string key, int def) { if (v < 0) v = PhoneDash.TestMode ? def : PlayerPrefs.GetInt(key, def); return v; }
         static void Set(ref int v, string key, int x) { v = x; if (!PhoneDash.TestMode) { PlayerPrefs.SetInt(key, x); PlayerPrefs.Save(); } }
@@ -17,6 +17,10 @@ namespace BusSim
         /// <summary>수동 차의 클러치를 대신 밟아 주는 연습용 도움.</summary>
         public static bool AutoClutch { get { return Get(ref clutch, "autoClutch", 0) == 1; } set { Set(ref clutch, "autoClutch", value ? 1 : 0); } }
         public static int Steer { get { return Mathf.Clamp(Get(ref steer, "steerSpeed", 1), 0, 2); } set { Set(ref steer, "steerSpeed", value); } }
+        /// <summary>도로주행 코스의 차 수: 0 없음 … 3 많이.</summary>
+        public static int Traffic { get { return Mathf.Clamp(Get(ref traffic, "traffic", PhoneDash.TestMode ? 0 : 2), 0, 3); } set { Set(ref traffic, "traffic", value); } }
+        /// <summary>다른 차들이 내 깜빡이에 비켜 주는 정도: 0 잘 비켜 줌, 1 보통, 2 잘 안 비켜 줌.</summary>
+        public static int Manners { get { return Mathf.Clamp(Get(ref manners, "manners", 1), 0, 2); } set { Set(ref manners, "manners", value); } }
         public static float SteerScale { get { return Steer == 0 ? 0.65f : Steer == 1 ? 1f : 1.45f; } }
 
         // ── 바꿀 수 있는 키 ──

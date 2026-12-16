@@ -2,9 +2,10 @@
 #   test.ps1          전체: 가상 패드 시험 + 실전 시험 2회 자동 주행과 감점 시험. 약 7~8분
 #   test.ps1 -Quick   짧게: 음성 로드, 사이렌, 패드 연결/해제, 창 크기 (화면 캡처 있음)
 #   test.ps1 -Bus     1종 대형 실전 주행 2회만. 약 3분
+#   test.ps1 -Road    도로주행 코스: 경로를 따라 달리며 연석·높이 점검과 화면 캡처. 약 3분
 #   test.ps1 -Look    모습 점검: 운전석 사방·차 바깥·신호등·주변 화면 캡처만. 약 1분
 # 시험 프로그램은 숨은 바탕화면에서 소리 없이 돈다(hidden.ps1). 작업 중인 화면에 창이 뜨지 않는다.
-param([switch]$Quick,[switch]$Bus,[switch]$Look)
+param([switch]$Quick,[switch]$Bus,[switch]$Look,[switch]$Road)
 . "$PSScriptRoot\hidden.ps1"
 $proj=Split-Path $PSScriptRoot
 $unity="C:\Program Files\Unity 6000.6.12f1\Editor\Unity.exe"
@@ -28,7 +29,7 @@ function Invoke-Sim($title,$simArgs,$sec,$runs){
   if(-not (Test-Path $res)){ Write-Host "결과 파일이 없습니다. $b\player.log 를 보세요."; return $false }
   $lines=@(Get-Content $res -Encoding UTF8 | Where-Object { $_ -notmatch 'Failed to capture screen shot' })
   Copy-Item $res "$t\log_$title.txt" -Force
-  $lines | Where-Object { $_ -match '^tasks|EXAM RUN|NO PATH|TIMEOUT|\[Err|\[Exc|fps|^QUICK|^VOICE|^CLIP|^AUDIO|^PAD|^PHONE|^NEG|^DONE' } | ForEach-Object { Write-Host $_ }
+  $lines | Where-Object { $_ -match '^tasks|^ROAD|EXAM RUN|NO PATH|TIMEOUT|\[Err|\[Exc|fps|^QUICK|^VOICE|^CLIP|^AUDIO|^PAD|^PHONE|^NEG|^DONE' } | ForEach-Object { Write-Host $_ }
   $done=@($lines -match '^DONE').Count -gt 0; $bad=@($lines -cmatch '\[Err|\[Exc|NO PATH|TIMEOUT').Count
   $pass=@($lines -match 'EXAM RUN \d+ finished=True passed=True score=100').Count
   $ok=$done -and $bad -eq 0 -and $pass -eq $runs
@@ -37,6 +38,7 @@ function Invoke-Sim($title,$simArgs,$sec,$runs){
 }
 $win="-screen-width","1600","-screen-height","900","-screen-fullscreen","0"
 if($Bus){ $ok=Invoke-Sim "bus" @("-batchmode","-full","-bus") 400 2 }
+elseif($Road){ $ok=Invoke-Sim "road" ($win+"-road") 400 0 }
 elseif($Look){ $ok=Invoke-Sim "look" ($win+"-look") 150 0 }
 elseif($Quick){ $ok=Invoke-Sim "quick" ($win+"-quick") 120 0 }
 else {

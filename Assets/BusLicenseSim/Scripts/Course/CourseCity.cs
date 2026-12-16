@@ -369,6 +369,20 @@ namespace BusSim
             }, false);
         }
 
+        /// <summary>도로의 AI 차 한 대. lights 에 깜빡이(앞왼,뒤왼,앞오,뒤오)와 브레이크등(왼,오) 여섯 개를 담는다.</summary>
+        public static Transform AICar(Transform parent, Color c, int kind, List<Renderer> lights)
+        {
+            if (carMesh[kind] == null || carTex[kind] == null) BuildCar(kind);
+            string key = kind + c.ToString(); Material m;
+            if (!carMat.TryGetValue(key, out m) || m == null) { m = new Material(Resources.Load<Shader>("BusCar")) { mainTexture = carTex[kind] }; m.SetColor("_Color", c); carMat[key] = m; }
+            var t = MeshTools.Obj("AICar", parent, carMesh[kind], m, Vector3.zero, Quaternion.identity).transform;
+            float w = CarHalf[kind], L0 = CarTop[kind][0], L1 = CarTop[kind][CarTop[kind].Length - 2]; var off = MeshKit.Lit(new Color(0.25f, 0.05f, 0.04f), 0.8f);
+            System.Func<Vector3, Vector3, Renderer> lamp = (p, s) => { var b = new MeshB(); b.Box(p, s); var go = MeshTools.Obj("Lamp", t, b.ToMesh("AILamp"), off, Vector3.zero, Quaternion.identity); go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return go.GetComponent<Renderer>(); };
+            foreach (float sx in new[] { -1f, 1f }) { lights.Add(lamp(new Vector3(sx * w * 0.86f, 0.62f, L0 - 0.10f), new Vector3(0.16f, 0.06f, 0.16f))); lights.Add(lamp(new Vector3(sx * w * 0.82f, 0.70f, L1 + 0.03f), new Vector3(0.18f, 0.06f, 0.08f))); }
+            foreach (float sx in new[] { -1f, 1f }) lights.Add(lamp(new Vector3(sx * w * 0.70f, 0.77f, L1 + 0.02f), new Vector3(0.26f, 0.07f, 0.08f)));
+            return t;
+        }
+
         Transform CarBody(Vector3 p, float yaw, Color c, int kind)
         {
             if (carMesh[kind] == null || carTex[kind] == null) BuildCar(kind);

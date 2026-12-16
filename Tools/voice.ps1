@@ -41,6 +41,13 @@ $lines=[ordered]@{
  fail='불합격입니다. 시험을 종료합니다.'
  pass='이십이호차. 축하합니다. 합격입니다.'
  pass_gen='축하합니다. 합격입니다.'
+ road_left='잠시 후 좌회전입니다.'
+ road_right='잠시 후 우회전입니다.'
+ road_uturn='잠시 후 유턴입니다.'
+ road_tunnel='잠시 후 지하차도 진입입니다.'
+ road_straight='다음 안내 시까지 직진입니다.'
+ road_arrive='잠시 후 도착 지점입니다. 오른쪽 가장자리에 정차하십시오.'
+ road_end='시험을 종료합니다.'
 }
 foreach($k in $lines.Keys){
  $x="<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ko-KR'>$($lines[$k])</speak>"

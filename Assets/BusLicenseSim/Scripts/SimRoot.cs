@@ -32,6 +32,9 @@ namespace BusSim
         public bool ShowHelp;
         public bool ShowPhone;
         public bool ShowSettings;
+        /// <summary>도로주행 코스(용인 A코스). 1종 대형에는 없다.</summary>
+        public bool RoadMode; public RoadAI Traffic;
+        public RoadCourse Road { get { return Course as RoadCourse; } }
         public CourseData Course;
         public BusController Bus;
         public ExamManager Exam;
@@ -71,6 +74,7 @@ namespace BusSim
         public void SetLicense(LicenseKind kind)
         {
             if (kind == License && Course != null && Bus != null) return;
+            if (!LicenseSpec.IsRegular(kind)) RoadMode = false;
             Exam.Stop();
             Sfx.StopVoice();
             License = kind;
@@ -81,13 +85,22 @@ namespace BusSim
             BusMsgT = 3.0f;
         }
 
+        /// <summary>장내기능 코스와 도로주행 코스를 바꾼다.</summary>
+        public void SetRoad(bool on)
+        {
+            if (on && !LicenseSpec.IsRegular(License)) return;
+            Exam.Stop(); Sfx.StopVoice(); RoadMode = on; BuildWorld(License, false);
+            Rig.CurrentMode = CameraRig.Mode.Overview; St = State.Menu;
+            BusMsg = on ? "도로주행 A코스(용인)로 바꿨습니다" : "장내기능 코스로 바꿨습니다"; BusMsgT = 3f;
+        }
+
         void BuildWorld(LicenseKind kind, bool firstInit)
         {
             if (worldHolder != null) Destroy(worldHolder);
             worldHolder = new GameObject("World_" + kind);
             worldHolder.transform.SetParent(transform, false);
 
-            Course = CourseBuilder.Build(worldHolder.transform, kind);
+            Course = CourseBuilder.Build(worldHolder.transform, kind, RoadMode);
             Guide = RouteGuide.Create(worldHolder.transform, Course);
 
             var busGo = new GameObject("Vehicle_" + kind);
@@ -97,6 +110,9 @@ namespace BusSim
             Bus.Course = Course;
             Bus.Sfx = Sfx;
             Sfx.SetEngineType(Bus.Spec.GasolineEngine);
+
+            var road = Course as RoadCourse;
+            if (road != null) { road.Movers.Clear(); var ai = worldHolder.AddComponent<RoadAI>(); ai.R = road; var wt = worldHolder.transform; ai.Make = (c, k, l) => CourseBuilder.AICar(wt, c, k, l); ai.Player = () => Bus; Traffic = ai; } else Traffic = null;
 
             var visual = busGo.AddComponent<BusVisual>();
             visual.Build(Bus);
@@ -118,6 +134,7 @@ namespace BusSim
             {
                 Rig.AttachVehicle(Bus, Course);
             }
+            foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None)) CourseBuilder.CullDistances(c, RoadMode);
             visual.SetMirrorTextures(Rig.LeftRT, Rig.RightRT); visual.SetRoomMirror(Rig.RoomRT);
             Terminal = visual.Terminal; if (Terminal != null) Terminal.Bind(this);
 
@@ -274,7 +291,8 @@ namespace BusSim
         {
             AwaitOrder = false;
             Exam.Begin(true, 0);
-            if (LicenseSpec.IsRegular(License))
+            if (Road != null) { Sfx.Say("go", true); Exam.Flash("도로주행 시험 시작! 음성 안내를 따라 A코스를 달리세요"); }
+            else if (LicenseSpec.IsRegular(License))
             {
                 Sfx.Say("dev_begin", true);
                 Exam.Flash("운전장치 조작 시험 시작! 음성 안내에 따라 조작하세요");
@@ -342,7 +360,7 @@ namespace BusSim
                 if (GameInput.Down(K.G)) { RouteGuide.On = !RouteGuide.On; BusMsg = RouteGuide.On ? "길 안내 켜짐" : "길 안내 꺼짐 — 실제 시험장처럼 노면 화살표를 보고 갑니다"; BusMsgT = 3f; }
                 Rig.HandleInput();
                 Bus.HandleInput(dt);
-                Bus.Simulate(dt);
+                Bus.Simulate(dt); if (Road != null) Road.Track(Bus.Pos);
 
                 if (AwaitOrder)
                 {

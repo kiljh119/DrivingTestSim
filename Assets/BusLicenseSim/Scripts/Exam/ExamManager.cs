@@ -45,7 +45,9 @@ namespace BusSim
 
         public ExamTask Current { get { return CurIndex < C.Tasks.Count ? C.Tasks[CurIndex] : null; } }
         public float TimeUsed { get { return TotalTime - WaitExcluded; } }
-        public bool Passed { get { return Finished && !Failed && Score >= 80; } }
+        public bool Passed { get { return Finished && !Failed && Score >= PassScore; } }
+        /// <summary>합격 점수: 장내기능 80점, 도로주행 70점.</summary>
+        public int PassScore { get { return C is RoadCourse ? 70 : 80; } }
 
         public void Begin(bool examMode, int startIndex)
         {
@@ -73,19 +75,20 @@ namespace BusSim
             for (int i = 0; i < 4; i++) prevWheel[i] = Bus.WheelPos(i);
             // 지정시간 (별표 23 비고): 대형 = 코스길이/15km/h + 40초 + 480초, 1·2종 보통 = 코스길이/15km/h + 40초 + 120초 + 운전장치조작 300초
             bool reg = LicenseSpec.IsRegular(C.License);
-            TimeLimit = C.RouteLength / (15f / 3.6f) + 40f + (reg ? (120f + 300f) : 480f);
+            TimeLimit = C is RoadCourse ? 1e9f : C.RouteLength / (15f / 3.6f) + 40f + (reg ? (120f + 300f) : 480f);
             if (examMode) C.Emergency.Arm(this, -1);
             else if (startIndex >= C.Tasks.Count) C.Emergency.Arm(this, 0); // 돌발 연습
             else if (C.Tasks[startIndex].ActiveAtSpawn) { var t0 = C.Tasks[startIndex]; t0.Active = true; t0.OnBegin(this); if (t0.Voice != null) Say(t0.Voice, false, true); }
             if (boundBus != Bus)
             {
                 boundBus = Bus;
-                Bus.OnStall += () => { if (Running) Penalize(5, "시동 꺼짐 (엔진 정지)"); };
-                Bus.OnOverRev += () => { if (Running) Penalize(5, "엔진 4,000RPM 이상 회전"); };
+                Bus.OnStall += () => { if (Running) { if (C is RoadCourse) Penalize(7, "기기조작 미숙으로 엔진 정지"); else Penalize(5, "시동 꺼짐 (엔진 정지)"); } };
+                Bus.OnOverRev += () => { if (Running) { if (C is RoadCourse) Penalize(7, "급조작·급출발 (엔진 지나친 공회전)"); else Penalize(5, "엔진 4,000RPM 이상 회전"); } };
                 Bus.OnCurbContact += () =>
                 {
                     if (!Running || offRoadCooldown > 0f) return;
-                    if (LicenseSpec.IsRegular(C.License))
+                    if (C is RoadCourse) { offRoadCooldown = 5f; Penalize(7, "조향 불량 (바퀴가 연석에 닿음)"); }
+                    else if (LicenseSpec.IsRegular(C.License))
                     {
                         offRoadCooldown = 3f;
                         Disqualify("차 바퀴가 연석(경계석)에 접촉함");
@@ -95,7 +98,7 @@ namespace BusSim
                 {
                     if (!Running || crashCooldown > 0f) return;
                     crashCooldown = 3f;
-                    Disqualify("구조물 접촉·안전사고 (" + what + ")");
+                    Disqualify(C is RoadCourse ? "교통사고·안전사고 (" + what + "와 부딪힘)" : "구조물 접촉·안전사고 (" + what + ")");
                 };
             }
         }
@@ -117,7 +120,7 @@ namespace BusSim
             Flash("-" + pts + "점  " + reason);
             if (Sfx != null && voice != "line") Sfx.Ding();
             Say(voice == null || voice == "line" ? "minus" + pts : voice);
-            if (ExamMode && Score < 80) { Fail("점수 미달 (80점 미만)"); Say("fail"); }
+            if (ExamMode && Score < PassScore) { Fail("점수 미달 (" + PassScore + "점 미만)"); Say("fail"); }
         }
 
         public void Disqualify(string reason)
@@ -146,7 +149,7 @@ namespace BusSim
             {
                 Running = false;
                 Finished = true;
-                if (Score < 80) { Failed = true; FailReason = "점수 미달 (80점 미만)"; }
+                if (Score < PassScore) { Failed = true; FailReason = "점수 미달 (" + PassScore + "점 미만)"; }
                 Say(Failed ? "fail" : (C.License == LicenseKind.Class1Large ? "pass" : "pass_gen"));
                 if (OnFinished != null) OnFinished();
             }
@@ -299,7 +302,7 @@ namespace BusSim
                 if (!C.OnRoad(Bus.WheelPos(w), roadMargin) && offRoadCooldown <= 0f)
                 {
                     offRoadCooldown = 3f;
-                    Disqualify(reg ? "차로를 벗어남 (바퀴가 연석·경계선을 넘음)" : "차로를 벗어남 (연석을 넘어 도로 밖으로 나감)");
+                    Disqualify(C is RoadCourse ? "차도를 벗어나 보도·길 밖으로 나감" : reg ? "차로를 벗어남 (바퀴가 연석·경계선을 넘음)" : "차로를 벗어남 (연석을 넘어 도로 밖으로 나감)");
                     break;
                 }
             }
