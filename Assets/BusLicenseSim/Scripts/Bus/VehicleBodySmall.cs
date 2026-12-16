@@ -42,14 +42,14 @@ namespace BusSim
         }
 
         /// <summary>차체 곡면을 그대로 따라가는 둥근 사각 조각(등화류). surf 는 (x,y) → 차체 표면.</summary>
-        Renderer Patch(Vector2[] q, int sd, Func<float, float, Vector3> surf, int dir, float off, Material m)
+        Renderer Patch(Vector2[] q, int sd, Func<float, float, Vector3> surf, int dir, float off, Material m, float round = 0.28f)
         {
             var g = new Surf(); const int n = 12;
             for (int j = 0; j <= n; j++)
                 for (int i = 0; i <= n; i++)
                 {
                     float a = i * 2f / n - 1f, b = j * 2f / n - 1f;
-                    float u = a * Mathf.Sqrt(1f - 0.28f * b * b) * 0.5f + 0.5f, v = b * Mathf.Sqrt(1f - 0.28f * a * a) * 0.5f + 0.5f;
+                    float u = a * Mathf.Sqrt(1f - round * b * b) * 0.5f + 0.5f, v = b * Mathf.Sqrt(1f - round * a * a) * 0.5f + 0.5f;
                     Vector2 p = Vector2.Lerp(Vector2.Lerp(q[0], q[1], u), Vector2.Lerp(q[3], q[2], u), v);
                     const float e = 0.01f;
                     Vector3 c = surf(p.x, p.y), nr = Vector3.Cross(surf(p.x + e, p.y) - surf(p.x - e, p.y), surf(p.x, p.y + e) - surf(p.x, p.y - e)).normalized;
@@ -455,21 +455,21 @@ namespace BusSim
             var lens = MeshKit.Lit(new Color(0.20f, 0.21f, 0.23f), 0.9f);
             foreach (int sd in new[] { -1, 1 })
             {
-                // 바깥으로 갈수록 치켜 올라가는 전조등
-                var h = new[] { V2(0.33f, 0.545f), V2(0.655f, 0.575f), V2(0.695f, 0.680f), V2(0.40f, 0.640f) };
-                Patch(h, sd, ff, 1, 0.003f, lens);
-                headLamps.Add(Patch(Sub(h, 0.48f, 0.80f, 0.14f, 0.88f), sd, ff, 1, 0.009f, whiteOff));
-                highLamps.Add(Patch(Sub(h, 0.10f, 0.44f, 0.16f, 0.84f), sd, ff, 1, 0.009f, whiteOff));
-                Turn(sd, Patch(Sub(h, 0.83f, 0.98f, 0.14f, 0.90f), sd, ff, 1, 0.009f, ambOff));
+                // 전조등: 그릴 옆에서 시작해 모서리를 돌아 펜더까지 한 덩어리로 이어진다(펜더 쪽은 PaintSedan 에서 칠한다)
+                var h = new[] { V2(0.335f, 0.560f), V2(0.737f, 0.584f), V2(0.737f, 0.682f), V2(0.375f, 0.634f) };
+                Patch(h, sd, ff, 1, 0.003f, lens, 0.04f);
+                headLamps.Add(Patch(Sub(h, 0.46f, 0.76f, 0.12f, 0.90f), sd, ff, 1, 0.008f, whiteOff, 0.12f));
+                highLamps.Add(Patch(Sub(h, 0.10f, 0.43f, 0.16f, 0.86f), sd, ff, 1, 0.008f, whiteOff, 0.12f));
+                Turn(sd, Patch(Sub(h, 0.79f, 0.99f, 0.12f, 0.90f), sd, ff, 1, 0.008f, ambOff, 0.08f));
                 Patch(new[] { V2(0.53f, 0.345f), V2(0.62f, 0.345f), V2(0.62f, 0.415f), V2(0.53f, 0.415f) }, sd, ff, 1, 0.004f, MeshKit.Lit(new Color(0.66f, 0.67f, 0.68f), 0.85f)); // 안개등
                 Turn(sd, MeshTools.Box(root, new Vector3(sd * (hw + 0.002f), 0.70f, s.Wheelbase - 0.47f), new Vector3(0.016f, 0.028f, 0.075f), 0.007f, ambOff).GetComponent<Renderer>());
 
                 // 모서리를 감싸는 후미등
-                var t = new[] { V2(0.42f, 0.725f), V2(0.772f, 0.705f), V2(0.765f, 0.860f), V2(0.50f, 0.865f) };
-                Patch(t, sd, rf, -1, 0.003f, MeshKit.Lit(new Color(0.30f, 0.03f, 0.03f), 0.9f));
-                brakeLamps.Add(Patch(Sub(t, 0.05f, 0.95f, 0.50f, 0.95f), sd, rf, -1, 0.009f, redOff));
-                Turn(sd, Patch(Sub(t, 0.48f, 0.95f, 0.08f, 0.45f), sd, rf, -1, 0.009f, ambOff));
-                reverseLamps.Add(Patch(Sub(t, 0.06f, 0.44f, 0.08f, 0.45f), sd, rf, -1, 0.009f, whiteOff));
+                var t = new[] { V2(0.445f, 0.712f), V2(0.780f, 0.706f), V2(0.775f, 0.860f), V2(0.495f, 0.866f) };
+                Patch(t, sd, rf, -1, 0.003f, MeshKit.Lit(new Color(0.30f, 0.03f, 0.03f), 0.9f), 0.05f);
+                brakeLamps.Add(Patch(Sub(t, 0.03f, 0.98f, 0.47f, 0.95f), sd, rf, -1, 0.008f, redOff, 0.07f));
+                Turn(sd, Patch(Sub(t, 0.46f, 0.98f, 0.06f, 0.43f), sd, rf, -1, 0.008f, ambOff, 0.07f));
+                reverseLamps.Add(Patch(Sub(t, 0.04f, 0.43f, 0.06f, 0.43f), sd, rf, -1, 0.008f, whiteOff, 0.07f));
 
                 var wp = new GameObject("SedanWiper" + sd).transform; wp.SetParent(root, false);
                 wp.localPosition = new Vector3(sd * 0.28f - 0.16f, 0.990f, 2.285f);
@@ -549,8 +549,8 @@ namespace BusSim
             // 전조등이 펜더 쪽으로 이어지는 부분
             if (zs > front - 0.42f && k > 2.2f && k < 4.7f)
             {
-                float t = (zs - (front - 0.42f)) / 0.42f, mid = Mathf.Lerp(yS - 0.010f, 0.632f, t), half = 0.050f * Mathf.Sqrt(t);
-                if (Mathf.Abs(y - mid) < half) c = Mathf.Abs(y - mid) > half - 0.008f ? TrimBlack : new Color(0.46f, 0.48f, 0.50f);
+                float t = (zs - (front - 0.42f)) / 0.42f, mid = Mathf.Lerp(yS - 0.030f, 0.633f, t), half = 0.050f * Mathf.Pow(t, 0.7f);
+                if (Mathf.Abs(y - mid) < half) c = Mathf.Abs(y - mid) > half - 0.007f ? TrimBlack : Color.Lerp(new Color(0.20f, 0.21f, 0.23f), new Color(0.62f, 0.64f, 0.66f), Smooth(0.25f, 0.6f, t) * (1f - Smooth(0.86f, 0.93f, t)));
             }
             if (zs < rear + 0.13f && k > 1.5f && k < 4.8f && y > 0.705f + (zs - rear) * 0.35f && y < 0.860f) c = new Color(0.32f, 0.03f, 0.03f); // 후미등 옆면
             // 옆 유리

@@ -146,12 +146,12 @@ public class SelfTest : MonoBehaviour
             if (bus)
             {
                 cam.fieldOfView = 24; cam.transform.position = bt.TransformPoint(BusVisual.DriverEye(s)); int k = 0;
-                foreach (var rp in new[] { 0, 1, 2 }) { cam.transform.LookAt(bt.TransformPoint(R.Rig.GetComponentInChildren<CameraRig>().Bus.GetComponent<BusVisual>().RoundPos(rp))); yield return Shot("L_bus_round" + k++, 2); }
-                cam.fieldOfView = 40; cam.transform.position = bt.TransformPoint(new Vector3(2.6f, 2.0f, 12.5f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0.3f, 1.9f, 7f))); yield return Shot("L_bus_round3", 2);
+                foreach (var rp in new[] { 0, 1 }) { cam.transform.LookAt(bt.TransformPoint(R.Rig.GetComponentInChildren<CameraRig>().Bus.GetComponent<BusVisual>().RoundPos(rp))); yield return Shot("L_bus_round" + k++, 2); }
+                cam.fieldOfView = 40; cam.transform.position = bt.TransformPoint(new Vector3(2.6f, 2.0f, 12.5f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0.3f, 1.9f, 7f))); yield return Shot("L_bus_round2", 2);
             }
             if (t == "sedan") { R.enabled = true; R.Rig.enabled = true; continue; }
             var views = bus ? new[] { (80f, 73f, -90f), (56f, 46f, 200f), (30f, 33f, 90f), (12f, 56f, 180f), (54f, 20f, 0f), (2f, 10f, 0f), (40f, -2f, 90f), (86f, 20f, 0f), (70f, 50f, 45f), (48f, 64f, 0f) }
-                            : new[] { (46.7f, 12f, 0f), (46.7f, 70f, 0f), (33f, 60f, 0f), (20f, 78f, 90f), (3f, 60f, 180f), (20f, 4f, 0f), (12f, 4f, 90f), (30f, 92f, -90f), (3f, 12f, 0f), (33f, 20f, 180f) };
+                            : new[] { (47.15f, 12f, 0f), (47.15f, 70f, 0f), (33f, 60f, 0f), (20f, 78f, 90f), (3f, 60f, 180f), (20f, 4f, 0f), (12f, 4f, 90f), (30f, 92f, -90f), (3f, 12f, 0f), (33f, 20f, 180f) };
             n = 0; foreach (var v in views) { cam.transform.position = new Vector3(v.Item1, 2.2f, v.Item2); cam.transform.rotation = Quaternion.Euler(3, v.Item3, 0); cam.fieldOfView = 60; yield return Shot($"L_{t}_view{n++}", 2); }
             { var tr = GameObject.Find("ArrowLamp").transform; cam.transform.position = tr.position - tr.forward * 5f + Vector3.down * 1.5f; cam.transform.LookAt(tr.position); cam.fieldOfView = 34; yield return Shot($"L_{t}_signal", 2); }
             R.enabled = true; R.Rig.enabled = true;
@@ -230,7 +230,7 @@ public class SelfTest : MonoBehaviour
         V.LT = 0.8f; Put(); yield return Fr(.3f); yield return Tap(Pad.Up); yield return Tap(Pad.Up); yield return Tap(Pad.Up);
         L($"PAD shifted with brake: slot {B.GearName}");
         yield return Tap(Pad.Left); yield return Tap(Pad.South); // 좌깜빡이 + 사이드 해제
-        laneP = new Vector2(46.75f, 0); laneH = N;
+        laneP = new Vector2(47.15f, 0); laneH = N;
         V.LT = 0f; V.RT = 0f; Put(); yield return Fr(2.0f); L($"PAD auto creep speed {B.SpeedKmh:0.0}km/h");
         yield return Drive(() => Fy > 19.5f, 12); if (B.LeftSignal) yield return Tap(Pad.Left);
         yield return Drive(() => Fy > 30f, 6); yield return Stop(.5f); yield return Fr(1.0f); PS("C2Auto stop before hill");
@@ -370,14 +370,14 @@ public class SelfTest : MonoBehaviour
 
         // 2. 출발 -> 3. 경사로
         B.ForceDriveGear(2); B.LeftSignal = true;
-        Follow(46.75f, 0, N, () => Fy > 19.5f, 3.8f); B.LeftSignal = false;
-        Follow(46.75f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); P("reg hill");
-        Follow(46.75f, 0, N, () => B.Pos.y > 65.6f, 4.4f);
+        Follow(47.15f, 0, N, () => Fy > 19.5f, 3.8f); B.LeftSignal = false;
+        Follow(47.15f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); P("reg hill");
+        Follow(47.15f, 0, N, () => B.Pos.y > 65.6f, 4.4f);
 
         // 4. 교차로 ① 좌회전
         Plan("reg bend", 45.9f, 74.6f, -.7f, .4f, .7f, 8); B.LeftSignal = true; Green(1); // 굽은 길 끝이 정지선이라 비스듬히 선다
-        Plan("reg I1 left", 30.85f, 68f, S, .4f, 1.5f); B.LeftSignal = false; P("reg after I1");
-        Follow(30.85f, 0, S, () => B.Pos.y < 48f, 3.8f);
+        Plan("reg I1 left", 30.5f, 68f, S, .4f, 1.5f); B.LeftSignal = false; P("reg after I1");
+        Follow(30.5f, 0, S, () => B.Pos.y < 48f, 3.8f);
 
         // 5. 직각주차(T자)
         Plan("reg T in", 13.5f, 40.4f, W, 1.1f, 3.0f, 18, .04f, 1.6f, true);
@@ -389,10 +389,10 @@ public class SelfTest : MonoBehaviour
         Plan("reg T out", 28.2f, 40.2f, E, 1.3f, .9f, 35, .04f, 1.4f, true, .4f); P("reg after T");
 
         // 6. 남쪽 길 → 서쪽 길 → 교차로 ② 좌회전
-        Plan("reg from T", 30.85f, 31f, S, .4f, 1.5f, 8, .04f, 2.0f, true);
-        Follow(30.85f, 0, S, () => B.Pos.y < 17f, 4.4f);
-        Plan("reg SE", 21f, 8.1f, W, .4f, 1.5f); Follow(0, 8.1f, W, () => B.Pos.x < 14f, 4.4f);
-        Plan("reg SW", 6.65f, 19f, N, .3f, 1.5f); Follow(6.65f, 0, N, () => B.Pos.y > 68f, 4.4f);
+        Plan("reg from T", 30.5f, 31f, S, .4f, 1.5f, 8, .04f, 2.0f, true);
+        Follow(30.5f, 0, S, () => B.Pos.y < 17f, 4.4f);
+        Plan("reg SE", 21f, 7.45f, W, .4f, 1.5f); Follow(0, 7.45f, W, () => B.Pos.x < 16f, 4.4f);
+        Plan("reg SW", 6.6f, 19f, N, .3f, 1.5f); Follow(6.6f, 0, N, () => B.Pos.y > 68f, 4.4f);
         Plan("reg to I2", 15f, 78.25f, E, .35f, 1.5f); Follow(0, 78.25f, E, () => Fx > 25f, 3f); B.LeftSignal = true; Green(1);
         Plan("reg I2 left", 34.35f, 87.8f, N, .3f, 1.5f); B.LeftSignal = false; P("reg after I2");
 
@@ -578,12 +578,12 @@ public class SelfTest : MonoBehaviour
         // 1·2종 보통 감점·실격 시험
         Switch(LicenseKind.Class2Auto);
         Neg("reg device timeout", 0, () => { Wait(50f); });
-        Neg("reg over 20kmh (-3)", 2, () => Follow(46.75f, 0, N, () => Fy > 35.5f, 6.8f));
+        Neg("reg over 20kmh (-3)", 2, () => Follow(47.15f, 0, N, () => Fy > 35.5f, 6.8f));
         Neg("reg curb touch DQ", 1, () => { for (int i = 0; i < 600; i++) Step(0.45f, 1.5f); });
         Neg("reg accel slow (-10)", 6, () => Follow(3.3f, 0, S, () => Fy < 29f, 4.2f));
         Neg("reg T no handbrake (-10)", 4, () =>
         {
-            Follow(30.85f, 0, S, () => B.Pos.y < 48f, 3.8f);
+            Follow(30.5f, 0, S, () => B.Pos.y < 48f, 3.8f);
             Plan("neg T in", 13.5f, 40.4f, W, 1.1f, 3.0f, 18, .04f, 1.6f, true);
             Plan("neg T rev", 17.1f, 34.65f, N, .45f, .10f, 4, .04f, 1.2f, true, .35f);
             // 주차브레이크 체결 없이 바로 탈출
@@ -596,9 +596,9 @@ public class SelfTest : MonoBehaviour
         Neg("reg fresh yellow ok", 5, () => { B.LeftSignal = true; Green(1); Follow(0, 78.25f, E, () => Fx > 24.7f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 78.25f, E, () => B.Pos.x > 34f, 4f); });
         Neg("reg stop past line on yellow DQ", 5, () => { B.LeftSignal = true; Green(1); Follow(0, 78.25f, E, () => Fx > 24.7f, 4f); while (!(C.Signal.State(1) == Signal.Yellow)) Wait(.02f); Follow(0, 78.25f, E, () => Fx > 26.1f, 4f); Wait(1f); });
         Neg("reg intersection 35s stop: -5 only", 5, () => { B.LeftSignal = true; Follow(0, 78.25f, E, () => Fx > 24f, 4f); Green(1); Follow(0, 78.25f, E, () => Fx > 32f, 4f); Wait(35f); });
-        Neg("reg hill roll 60cm (-10)", 2, () => { Follow(46.75f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); float x0 = Fy; while (x0 - Fy < .6f) Step(0, -1f); Follow(46.75f, 0, N, () => Fy > 50f, 3.6f); });
-        Neg("reg hill roll 1.1m DQ", 2, () => { Follow(46.75f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); float x0 = Fy; while (x0 - Fy < 1.1f) Step(0, -1f); });
-        Neg("reg start after 25s: no deduction", 1, () => { Wait(25f); B.LeftSignal = true; Follow(46.75f, 0, N, () => Fy > 20.5f, 4f); B.LeftSignal = false; Follow(46.75f, 0, N, () => B.Pos.y > 25f, 4f); });
+        Neg("reg hill roll 60cm (-10)", 2, () => { Follow(47.15f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); float x0 = Fy; while (x0 - Fy < .6f) Step(0, -1f); Follow(47.15f, 0, N, () => Fy > 50f, 3.6f); });
+        Neg("reg hill roll 1.1m DQ", 2, () => { Follow(47.15f, 0, N, () => Fy > 41.5f, 3.6f); Wait(3.5f); float x0 = Fy; while (x0 - Fy < 1.1f) Step(0, -1f); });
+        Neg("reg start after 25s: no deduction", 1, () => { Wait(25f); B.LeftSignal = true; Follow(47.15f, 0, N, () => Fy > 20.5f, 4f); B.LeftSignal = false; Follow(47.15f, 0, N, () => B.Pos.y > 25f, 4f); });
         Neg("reg auto accel kept to the end: ok", 6, () => { Follow(3.3f, 0, S, () => Fy < 76f, 4.5f); Follow(3.3f, 0, S, () => Fy < 33f, 6.4f); });
         Neg("reg auto accel dropped early (-10)", 6, () => { Follow(3.3f, 0, S, () => Fy < 76f, 4.5f); Follow(3.3f, 0, S, () => Fy < 47f, 6.4f); Follow(3.3f, 0, S, () => Fy < 32f, 4.5f); });
         Switch(LicenseKind.Class1Manual);

@@ -213,7 +213,7 @@ namespace BusSim
             }
             // 앞문: 손잡이 봉, 위 개폐 장치, 뒤 가림판, 소화기
             B(hw - 0.15f, 2.74f, dc, 0.22f, 0.2f, dl + 0.1f, 0.03f, mGrey);
-            foreach (float z in new[] { d0 - 0.05f, d1 + 0.05f }) Tube(0.017f, rail, V3(st + 0.04f, 1.0f, z), V3(st + 0.04f, 1.95f, z), V3(st + 0.04f, 2.9f, z));
+            foreach (float z in new[] { d0 - 0.05f, d1 + 0.05f }) { float px = z > dc ? hw - 0.15f : st + 0.04f; Tube(0.017f, rail, V3(px, 1.0f, z), V3(px, 1.95f, z), V3(px, 2.9f, z)); } // 앞쪽 봉은 오른쪽 거울을 가리지 않게 문기둥에 붙인다
             foreach (float z in new[] { dc - 0.09f, dc + 0.09f }) Tube(0.013f, rail, V3(hw - 0.06f, 1.05f, z), V3(hw - 0.12f, 1.15f, z), V3(hw - 0.12f, 1.75f, z), V3(hw - 0.06f, 1.85f, z));
             B(0.82f, 1.36f, d0 - 0.06f, 0.78f, 0.72f, 0.03f, 0.01f, mGrey);
             Cyl(root, V3(1.0f, 1.22f, d0 - 0.16f), 0.13f, 0.42f, MeshKit.Lit(new Color(0.72f, 0.05f, 0.04f), 0.5f), Quaternion.identity); Cyl(root, V3(1.0f, 1.46f, d0 - 0.16f), 0.05f, 0.08f, mDark, Quaternion.identity);
@@ -349,8 +349,8 @@ namespace BusSim
             Tube(0.011f, mLight, V3(gx + 0.04f, gy + 0.03f, gz - 0.11f), V3(gx, gy, gz - 0.08f), V3(gx, gy - 0.008f, gz), V3(gx, gy, gz + 0.08f), V3(gx + 0.04f, gy + 0.03f, gz + 0.11f));
 
             // 핸들과 레버
-            var mount = Node("SteeringWheelMount", V3(eye.x, dashY + 0.17f, dashZ - 0.25f), Quaternion.Euler(truck ? -28f : -21f, 0f, 0f));
-            Wheel(mount, truck ? 0.19f : 0.175f, 0.115f, truck ? new[] { 80f, -80f, 180f } : new[] { 78f, -78f, 155f, -155f }, truck ? mDark : mSilver);
+            var mount = Node("SteeringWheelMount", V3(eye.x, dashY + (truck ? 0.16f : 0.14f), dashZ - (truck ? 0.345f : 0.33f)), Quaternion.Euler(truck ? -45f : -62f, 0f, 0f)); // 테 윗부분이 계기판에서 떨어지게 세운다
+            Wheel(mount, truck ? 0.19f : 0.175f, 0.115f, truck ? new[] { 80f, -80f, 180f } : new[] { 86f, -86f, 152f, -152f }, truck ? mDark : mSilver);
             Cyl(mount, V3(0, -0.15f, 0), 0.075f, 0.26f, mDash, Quaternion.identity);
             foreach (int k in new[] { -1, 1 })
             {
@@ -406,32 +406,30 @@ namespace BusSim
             var m = TrimBlackMat;
             foreach (int sd in new[] { -1, 1 })
             {
-                // 앞 모서리 기둥 위쪽에서 앞으로 휘어 나온 팔 + 아래 받침대. 거울 통 뒤에 단단히 물린다.
-                Vector3 c = V3(sd * (hw + 0.27f), 2.18f, front + 0.10f); Quaternion q = Quaternion.Euler(0, sd * 14f, 0);
+                // 앞 모서리 기둥 위쪽에서 앞으로 휘어 나온 팔 하나(아래에서 받치는 팔은 운전석에서 거울을 가려 두지 않는다). 거울 통 뒤에 단단히 물린다.
+                Vector3 c = V3(sd * (hw + 0.27f), 2.18f, front + 0.35f); Quaternion q = Quaternion.Euler(0, sd * 14f, 0); // 앞유리보다 앞으로 나와 있어 왼쪽 기둥에 가리지 않는다
                 MirrorUnit(sd, c - q * V3(0, 0, 0.05f), q, 0.28f, 0.62f, 0.11f, MeshKit.Lit(new Color(0.04f, 0.04f, 0.045f), 0.45f));
-                float x = hw, bz = front + 0.13f;
-                Tube(0.019f, m, V3(sd * (x - 0.16f), 2.74f, front - 0.33f), V3(sd * (x - 0.02f), 2.80f, front - 0.16f), V3(sd * (x + 0.16f), 2.78f, front + 0.06f), V3(sd * (x + 0.25f), 2.66f, bz), V3(sd * (x + 0.27f), 2.48f, bz + 0.01f), V3(sd * (x + 0.27f), 2.30f, bz));
-                Tube(0.013f, m, V3(sd * (x - 0.01f), 1.84f, front - 0.47f), V3(sd * (x + 0.09f), 1.87f, front - 0.30f), V3(sd * (x + 0.22f), 1.95f, bz - 0.12f), V3(sd * (x + 0.27f), 2.06f, bz));
+                float x = hw, bz = front + 0.38f;
+                Tube(0.023f, m, V3(sd * (x - 0.16f), 2.74f, front - 0.33f), V3(sd * (x - 0.02f), 2.80f, front - 0.16f), V3(sd * (x + 0.14f), 2.80f, front + 0.14f), V3(sd * (x + 0.25f), 2.70f, bz - 0.02f), V3(sd * (x + 0.27f), 2.48f, bz + 0.01f), V3(sd * (x + 0.27f), 2.30f, bz));
                 B(sd * (x - 0.145f), 2.735f, front - 0.325f, 0.10f, 0.13f, 0.06f, 0.02f, m, -7, sd * 42f, 0);
-                B(sd * (x - 0.005f), 1.84f, front - 0.47f, 0.06f, 0.12f, 0.09f, 0.018f, m);
                 B(sd * (x + 0.27f), 2.32f, bz - 0.01f, 0.07f, 0.10f, 0.06f, 0.02f, m);
-                B(sd * (x + 0.27f), 2.05f, bz - 0.01f, 0.06f, 0.07f, 0.06f, 0.018f, m);
             }
             RoundMirrors();
         }
 
         // ── 버스의 둥근 볼록거울 ──
-        // 0·1 = 좌우 사이드미러 아래(앞바퀴와 옆구리), 2 = 앞유리 오른쪽 위(앞범퍼 바로 앞)
-        public readonly Material[] RoundMats = new Material[3];
-        public Vector3 RoundPos(int i) { return i == 2 ? V3(hw - 0.42f, 2.50f, front + 0.46f) : V3((i == 0 ? -1 : 1) * (hw + 0.27f), 1.735f, front + 0.07f); }
-        public static Quaternion RoundLook(int i) { return Quaternion.LookRotation(i == 2 ? new Vector3(-0.40f, -1f, -0.46f) : new Vector3(i == 0 ? -0.16f : 0.16f, -0.62f, -1f)); }
-        public const float RoundFov = 104f;
+        // 둘 다 오른쪽 네모 거울 위 팔에 달린다. 0 = 원미러: 앞범퍼와 그 앞 바닥(정지선 맞추기), 1 = 앞문 쪽 옆면과 연석.
+        // 원미러는 차 앞을 가로질러 비춘다: 오른쪽에 앞유리와 범퍼, 왼쪽에 앞 바닥이 선 모습으로 보인다(학원 버스 영상 기준).
+        public readonly Material[] RoundMats = new Material[2];
+        public Vector3 RoundPos(int i) { return i == 0 ? V3(hw - 0.02f, 2.63f, front + 0.42f) : V3(hw + 0.42f, 2.64f, front + 0.30f); }
+        public static Quaternion RoundLook(int i) { return Quaternion.LookRotation(i == 0 ? new Vector3(-1f, -0.95f, -0.35f) : new Vector3(0.10f, -0.50f, -1f)); }
+        public const float RoundFov = 114f;
 
         void RoundMirrors()
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 2; i++)
             {
-                Vector3 c = RoundPos(i); float r = i == 2 ? 0.145f : 0.12f, sd = i == 0 ? -1 : 1; Quaternion q = i == 2 ? Quaternion.Euler(14f, 30f, 0) : Quaternion.Euler(7f, sd * 14f, 0);
+                Vector3 c = RoundPos(i); float r = i == 0 ? 0.145f : 0.11f; Quaternion q = Quaternion.Euler(-8f, i == 0 ? 42f : 34f, 0);
                 var prof = new Vector2[11]; // 뒤쪽이 볼록한 얕은 사발
                 for (int k = 0; k <= 10; k++) { float a = k / 10f * Mathf.PI * 0.5f; prof[k] = new Vector2(0.055f * Mathf.Cos(a), r * Mathf.Sin(a)); }
                 MeshTools.Obj("RoundShell", root, MeshTools.Lathe(prof, 40), TrimBlackMat, c, q * Quaternion.Euler(0, -90f, 0));
@@ -444,9 +442,8 @@ namespace BusSim
                 RoundMats[i] = new Material(Resources.Load<Shader>("BusConvex")); RoundMats[i].SetFloat("_Half", RoundFov * 0.5f * Mathf.Deg2Rad);
                 MeshTools.Obj("RoundGlass", root, m, RoundMats[i], c, q);
                 Vector3 back = c + q * V3(0, 0, 0.05f);
-                if (i < 2) { Tube(0.012f, TrimBlackMat, back, back + V3(0, 0.07f, 0.035f), V3(sd * (hw + 0.27f), 1.93f, front + 0.135f), V3(sd * (hw + 0.27f), 2.06f, front + 0.13f)); continue; }
-                Tube(0.017f, TrimBlackMat, V3(hw - 0.30f, 2.84f, front - 0.24f), V3(hw - 0.33f, 2.92f, front + 0.02f), V3(hw - 0.38f, 2.90f, front + 0.34f), V3(hw - 0.42f, 2.74f, front + 0.53f), back);
-                B(hw - 0.30f, 2.83f, front - 0.235f, 0.11f, 0.12f, 0.07f, 0.02f, TrimBlackMat, -7, 18f, 0);
+                Vector3 arm = i == 0 ? V3(hw + 0.16f, 2.79f, front + 0.17f) : V3(hw + 0.27f, 2.52f, front + 0.39f);
+                Tube(i == 0 ? 0.015f : 0.012f, TrimBlackMat, arm, Vector3.Lerp(arm, back, 0.55f) + V3(0, i == 0 ? 0.05f : -0.01f, 0.07f), back + q * V3(0, 0, 0.03f), back);
             }
         }
 
@@ -459,20 +456,21 @@ namespace BusSim
                 if (truck)
                 {
                     // 앞문 앞 모서리의 받침에 물린 위아래 두 팔
-                    foreach (float y in new[] { 1.27f, 1.53f })
+                    // 팔은 거울 위와 아래로 돌아 뒤통수에 붙는다. 거울면 높이로 지나가면 운전석에서 거울을 가린다.
+                    foreach (int up in new[] { -1, 1 })
                     {
-                        float bx = hw - TruckSideInset(y), bz = front - 0.40f - (y - 1.27f) * 0.34f;
+                        float y = up < 0 ? 1.18f : 1.62f, bx = hw - TruckSideInset(y), bz = front - 0.40f - (y - 1.27f) * 0.34f;
                         B(sd * (bx + 0.002f), y, bz, 0.035f, 0.075f, 0.085f, 0.015f, blk);
-                        Tube(0.0115f, blk, V3(sd * (bx - 0.01f), y, bz), V3(sd * (bx + 0.05f), y, bz + 0.015f), V3(sd * (hw + 0.13f), Mathf.Lerp(y, 1.40f, 0.25f), front - 0.255f), V3(sd * (hw + 0.185f), Mathf.Lerp(y, 1.40f, 0.35f), front - 0.245f));
+                        Tube(0.0115f, blk, V3(sd * (bx - 0.01f), y, bz), V3(sd * (bx + 0.05f), y, bz + 0.03f), V3(sd * (hw + 0.14f), y, front - 0.28f), V3(sd * (hw + 0.185f), y - up * 0.015f, front - 0.262f), V3(sd * (hw + 0.185f), y - up * 0.08f, front - 0.262f));
                     }
                     MirrorUnit(sd, V3(sd * (hw + 0.185f), 1.40f, front - 0.30f), q, 0.19f, 0.34f, 0.075f, blk);
                 }
                 else
                 {
                     // 앞문 유리 앞 모서리의 검은 받침에서 나온 목 + 차체색 통
-                    B(sd * (hw - 0.085f), 0.925f, front - 1.35f, 0.05f, 0.085f, 0.15f, 0.022f, blk, 0, 0, sd * 12f);
-                    B(sd * hw, 0.940f, front - 1.335f, 0.19f, 0.045f, 0.085f, 0.02f, yel, 0, 0, sd * 14f);
-                    MirrorUnit(sd, V3(sd * (hw + 0.125f), 0.995f, front - 1.37f), q, 0.235f, 0.145f, 0.105f, yel);
+                    B(sd * (hw - 0.085f), 0.915f, front - 1.30f, 0.05f, 0.075f, 0.13f, 0.02f, blk, 0, 0, sd * 12f);
+                    B(sd * (hw + 0.01f), 0.938f, front - 1.292f, 0.19f, 0.034f, 0.055f, 0.015f, blk, 0, 0, sd * 14f); // 거울면보다 앞쪽(운전석에서 거울 뒤)
+                    MirrorUnit(sd, V3(sd * (hw + 0.13f), 1.005f, front - 1.37f), q, 0.235f, 0.145f, 0.105f, yel);
                 }
             }
         }

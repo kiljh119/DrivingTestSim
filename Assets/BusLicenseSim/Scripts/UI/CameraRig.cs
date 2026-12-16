@@ -15,8 +15,8 @@ namespace BusSim
         public bool ShowTopInset = true;
         public RenderTexture LeftRT, RightRT, RearRT, TopRT, RoomRT;
 
-        public readonly RenderTexture[] RoundRT = new RenderTexture[3]; // 버스의 둥근 볼록거울: 왼쪽, 오른쪽, 앞
-        readonly Camera[] roundCam = new Camera[3];
+        public readonly RenderTexture[] RoundRT = new RenderTexture[2]; // 버스의 둥근 볼록거울: 원미러(앞범퍼), 오른쪽 옆면
+        readonly Camera[] roundCam = new Camera[2];
         public bool HasRound { get { return Bus != null && Bus.Spec.Style == VehicleStyle.Bus; } }
 
         Camera leftCam, rightCam, rearCam, topCam, roomCam;
@@ -40,7 +40,7 @@ namespace BusSim
             RearRT = new RenderTexture(400, 240, 16);
             TopRT = new RenderTexture(360, 360, 16);
             RoomRT = new RenderTexture(480, 144, 16);
-            for (int i = 0; i < 3; i++) { RoundRT[i] = new RenderTexture(384, 384, 16); roundCam[i] = MakeCam("RoundMirror" + i, RoundRT[i], Vector3.zero, Quaternion.identity, BusVisual.RoundFov); roundCam[i].enabled = false; }
+            for (int i = 0; i < 2; i++) { RoundRT[i] = new RenderTexture(384, 384, 16); roundCam[i] = MakeCam("RoundMirror" + i, RoundRT[i], Vector3.zero, Quaternion.identity, BusVisual.RoundFov); roundCam[i].enabled = false; }
             roomCam = MakeCam("RoomMirrorCamera", RoomRT, Vector3.zero, Quaternion.identity, 18f); roomCam.enabled = false;
             leftCam = MakeCam("LeftMirror", LeftRT, Vector3.zero, Quaternion.identity, 38f);
             rightCam = MakeCam("RightMirror", RightRT, Vector3.zero, Quaternion.identity, 38f);
@@ -61,10 +61,10 @@ namespace BusSim
             Quaternion lr, rr;
             if (s.Style == VehicleStyle.Bus)
             {
-                lp = new Vector3(-(hw + 0.3f), 2.2f, front - 0.1f);
-                rp = new Vector3(hw + 0.3f, 2.2f, front - 0.1f);
-                lr = Quaternion.LookRotation(new Vector3(-0.15f, -0.20f, -1f));
-                rr = Quaternion.LookRotation(new Vector3(0.15f, -0.20f, -1f));
+                lp = new Vector3(-(hw + 0.3f), 2.2f, front + 0.26f);
+                rp = new Vector3(hw + 0.3f, 2.2f, front + 0.26f);
+                lr = Quaternion.LookRotation(new Vector3(-0.05f, -0.20f, -1f));
+                rr = Quaternion.LookRotation(new Vector3(0.05f, -0.20f, -1f));
                 bp = new Vector3(0f, 2.9f, -s.RearOverhang - 0.05f);
                 chaseDist = 18f; topHeight = 40f; topCam.orthographicSize = 13f;
             }
@@ -90,7 +90,7 @@ namespace BusSim
             PlaceCam(rightCam, bus.transform, rp, rr, s.Style == VehicleStyle.Bus ? 38f : 42f);
             var vis = bus.GetComponent<BusVisual>();
             if (vis != null) PlaceCam(roomCam, bus.transform, vis.RoomMirrorPos, Quaternion.LookRotation(new Vector3(0f, s.Style == VehicleStyle.Bus ? -0.16f : -0.06f, -1f)), vis.RoomMirrorFov);
-            if (vis != null) for (int i = 0; i < 3; i++)
+            if (vis != null) for (int i = 0; i < 2; i++)
             {
                 PlaceCam(roundCam[i], bus.transform, HasRound ? vis.RoundPos(i) + new Vector3(0f, -0.02f, -0.07f) : Vector3.zero, BusVisual.RoundLook(i), BusVisual.RoundFov);
                 if (vis.RoundMats[i] != null) vis.RoundMats[i].mainTexture = RoundRT[i];
@@ -181,7 +181,7 @@ namespace BusSim
             rightCam.enabled = mirrors;
             rearCam.enabled = mirrors && Bus.Gear < 0;
             if (mirrors && CurrentMode == Mode.Driver && Time.frameCount % 3 == 0) roomCam.Render(); // 룸미러는 세 장면에 한 번만 그린다
-            if (mirrors && HasRound) roundCam[Time.frameCount % 3].Render(); // 세 개를 돌아가며 한 장면에 하나씩
+            if (mirrors && HasRound) roundCam[Time.frameCount % 2].Render(); // 두 개를 돌아가며 한 장면에 하나씩
             topCam.enabled = ShowTopInset && CurrentMode != Mode.Overview && CurrentMode != Mode.Top;
 
             switch (CurrentMode)

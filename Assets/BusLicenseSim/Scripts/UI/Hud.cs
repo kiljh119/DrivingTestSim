@@ -228,7 +228,8 @@ namespace BusSim
 
         void DrawPause()
         {
-            var rc = Centered(420, 398); float x = rc.x + 32, w = rc.width - 64;
+            var now = r.Exam.Current; string tip = !r.ExamMode && now != null ? Keys(now.Hint) : ""; float tipH = tip.Length > 0 ? Tall(tip, 14, 356f) + 48f : 0f; // 연습 중에는 이 과제의 요령을 다시 볼 수 있다
+            var rc = Centered(420, 398 + tipH); float x = rc.x + 32, w = rc.width - 64; if (tipH > 0f) { Txt(new Rect(x, rc.y + 378, w, 22), now.Name, 15, Ink, TextAnchor.MiddleLeft, true); Txt(new Rect(x, rc.y + 402, w, tipH), tip, 14, Soft, TextAnchor.UpperLeft, false, true); }
             Txt(new Rect(x, rc.y + 22, w, 44), "잠시 멈춤", 28, Ink, TextAnchor.MiddleLeft, true); if (r.ExamMode) Txt(new Rect(x, rc.y + 22, w, 44), Clock(r.Exam.TimeUsed), 22, Soft, TextAnchor.MiddleRight);
             HLine(x, rc.y + 72, w, Ink, 2);
             string[] t = { "계속하기", r.ExamMode ? "시험 처음부터 다시" : "이 과제 다시", "조작법", "설정", "메뉴로 나가기" };
@@ -310,42 +311,33 @@ namespace BusSim
         }
 
         // ───────────────── 주행 화면 ─────────────────
+        object hintFor; float hintAt, hintTop;
         void DrawDriving()
         {
             var bus = r.Bus; var ex = r.Exam; var rig = r.Rig; bool driver = rig.CurrentMode == CameraRig.Mode.Driver;
             const float m = 14f; float right = W - m;
-            // ── 오른쪽 위: 과제 쪽지
-            var cur = ex.Current; var em = r.Course.Emergency; if (em.Active && (em.Busy || cur == null)) cur = em;
-            const float sw = 330f; float sx = right - sw, sy = m; bool hint = !(cur != null && cur.Active && r.ExamMode) || r.AwaitOrder;
-            string name = r.AwaitOrder ? "시험 준비" : cur != null ? cur.Name : "모든 과제 완료", st = !r.AwaitOrder && cur != null && cur.Active ? Keys(cur.Status(ex)) : "", hi = r.AwaitOrder ? Keys(PrepText()) : hint && cur != null ? Keys(cur.Hint) : "";
-            float tw = sw - 32, y1 = 44, hName = Tall(name, 21, tw, true), hSt = st.Length > 0 ? Tall(st, 16, tw) + 6 : 0, hHi = hi.Length > 0 ? Tall(hi, 14, tw) + 8 : 0, sh = y1 + 8 + hName + hSt + hHi + 10;
-            var s = new Rect(sx, sy, sw, sh); Fill(s, Paper);
-            Fill(new Rect(sx, sy, sw, 36), cur == em && !r.AwaitOrder ? Red : Ink);
-            Txt(new Rect(sx + 14, sy, 120, 36), r.AwaitOrder ? "실전 시험" : cur == em ? "돌발" : cur != null ? "과제 " + (ex.CurIndex + 1) + " / " + r.Course.Tasks.Count : "", 16, Paper, TextAnchor.MiddleLeft, true);
-            Txt(new Rect(sx + 120, sy, sw - 134, 36), r.ExamMode ? (ex.Running || ex.Finished ? Clock(ex.TimeUsed) + " / " + Clock(ex.TimeLimit) : "") : "연습", 15, Rgb(0xD8D3C4), TextAnchor.MiddleRight);
-            float yy = sy + y1 + 4; Txt(new Rect(sx + 16, yy, tw, hName), name, 21, Ink, TextAnchor.UpperLeft, true, true); yy += hName + 2;
-            if (hSt > 0) { Txt(new Rect(sx + 16, yy, tw, hSt), st, 16, Red, TextAnchor.UpperLeft, false, true); yy += hSt; }
-            if (hHi > 0) Txt(new Rect(sx + 16, yy + 2, tw, hHi), hi, 14, Soft, TextAnchor.UpperLeft, false, true);
-            float ry = s.yMax + 8;
-            // ── 점수와 감점: 감점이 생겼을 때만 아래로 늘어난다
-            int rows = Mathf.Min(ex.Log.Count, 4); var lg = new Rect(sx, ry, sw, 40 + rows * 25 + (rows > 0 ? 8 : 0)); Fill(lg, Paper);
-            Txt(new Rect(sx + 16, ry, 100, 40), "점수", 16, Soft); Txt(new Rect(sx, ry, sw - 16, 40), ex.Score.ToString(), 26, ex.Score >= 80 ? Ink : Red, TextAnchor.MiddleRight, true); if (rows > 0) HLine(sx + 12, ry + 40, sw - 24, Rule);
-            for (int i = 0; i < rows; i++)
-            {
-                var e = ex.Log[ex.Log.Count - 1 - i]; float ly = ry + 44 + i * 25; Txt(new Rect(sx + 16, ly, 44, 25), e.Points < 0 ? "실격" : "-" + e.Points, 15, Red, TextAnchor.MiddleLeft, true); Txt(new Rect(sx + 60, ly, sw - 76, 25), Cut(e.Text, 15, sw - 76), 15, Ink);
-            }
-            ry = lg.yMax + 12;
+            // ── 오른쪽 위: 과제 이름과 점수 한 줄. 시간이 걸린 일(남은 초 등)이 있을 때만 한 줄 더 나온다.
+            //    감점 내역은 차 안 채점 화면과 가운데 알림에 나오므로 여기서는 길을 가리지 않게 뺀다.
+            var cur = ex.Current; var em = r.Course.Emergency; if (em.Active && (em.Busy || cur == null)) cur = em; bool alarm = cur == em && !r.AwaitOrder;
+            string name = r.AwaitOrder ? "시험 준비" : alarm ? "돌발  " + cur.Name : cur != null ? (ex.CurIndex + 1) + "/" + r.Course.Tasks.Count + "  " + cur.Name : "모든 과제 완료", st = !r.AwaitOrder && cur != null && cur.Active ? Keys(cur.Status(ex)) : "";
+            float nw = Mathf.Min(Wide(name, 15, true), 250f), sw = nw + 72f; var s = new Rect(right - sw, m, sw, 30); Fill(s, alarm ? Red : Night);
+            Txt(new Rect(s.x + 12, s.y, nw, 30), Cut(name, 15, nw + 1f), 15, Color.white, TextAnchor.MiddleLeft, true); Fill(new Rect(s.xMax - 48, s.y, 48, 30), Paper); Txt(new Rect(s.xMax - 48, s.y, 48, 30), ex.Score.ToString(), 18, ex.Score >= 80 ? Ink : Red, TextAnchor.MiddleCenter, true);
+            if (st.Length > 0) { float tw = Mathf.Min(Wide(st, 14), 290f), th = Tall(st, 14, tw + 1f) + 8f; var q = new Rect(right - tw - 24, s.yMax, tw + 24, th); Fill(q, Paper); Txt(new Rect(q.x + 12, q.y + 4, tw + 1f, th), st, 14, Red, TextAnchor.UpperLeft, false, true); }
+            // ── 요령: 과제가 바뀌면 계기 띠 위에 잠깐 나왔다 사라진다(준비 안내는 출발지시까지 남는다)
+            string hi = r.AwaitOrder ? Keys(PrepText()) : cur != null && !(cur.Active && r.ExamMode) ? Keys(cur.Hint) : ""; object hk = r.AwaitOrder ? (object)"prep" : cur;
+            if (!Equals(hk, hintFor)) { hintFor = hk; hintAt = Time.time; } hintTop = RefH - 92f;
+            if (hi.Length > 0 && (r.AwaitOrder || Time.time - hintAt < 10f)) { float hh = Tall(hi, 15, 716f) + 14f; var q = new Rect((W - 748f) * 0.5f - 60f, RefH - 98f - hh, 748f, hh); Fill(q, Paper); Txt(new Rect(q.x + 16, q.y + 7, 716f, hh), hi, 15, Ink, TextAnchor.UpperLeft, false, true); hintTop = q.y; }
+            float ry = 116f;
             // ── 거울: 차에 달린 거울이 화면에 안 보일 때만 띄운다
             if (rig.ShowMirrors)
             {
-                if (!rig.MirrorInView(true)) Inset(new Rect(m, 250, 168, 200), rig.LeftRT, null, true);
-                if (!rig.MirrorInView(false)) { float my = Mathf.Max(ry, 250); Inset(new Rect(right - 168, my, 168, 200), rig.RightRT, null, true); ry = my + 212; }
-                if (rig.HasRound) // 둥근 거울: 오른쪽 앞바퀴, 앞범퍼 앞, 왼쪽 앞바퀴
+                if (!rig.MirrorInView(true)) Inset(new Rect(m + 3, 116, 152, 182), rig.LeftRT, null, true);
+                if (!rig.MirrorInView(false)) { Inset(new Rect(right - 155, ry, 152, 182), rig.RightRT, null, true); ry += 194; }
+                if (rig.HasRound) // 둥근 거울: 원미러(앞범퍼와 정지선), 오른쪽 옆면
                 {
-                    const float d = 118f; if (!rig.RoundInView(1)) Round(new Rect(right - d, ry, d, d), rig.RoundRT[1]); if (!rig.RoundInView(2)) Round(new Rect(right - d * 2 - 8, ry, d, d), rig.RoundRT[2]);
-                    if (!rig.RoundInView(0) && !rig.MirrorInView(true)) Round(new Rect(m + 176, 332, d, d), rig.RoundRT[0]);
+                    const float d = 104f; if (!rig.RoundInView(1)) Round(new Rect(right - d, ry, d, d), rig.RoundRT[1]); if (!rig.RoundInView(0)) Round(new Rect(right - d * 2 - 8, ry, d, d), rig.RoundRT[0]);
                 }
-                if (bus.Gear < 0) Inset(new Rect(m, 462, 250, 150), rig.RearRT, "뒤쪽", true);
+                if (bus.Gear < 0) Inset(new Rect(m + 3, 426, 250, 150), rig.RearRT, "뒤쪽", true);
             }
             if (rig.ShowTopInset && rig.CurrentMode != CameraRig.Mode.Top) Inset(new Rect(m + 3, RefH - 54f - 190f, 190f, 190f), rig.TopRT, null, false); // 오른쪽 아래에는 차 안의 채점기가 보인다
 
@@ -360,7 +352,7 @@ namespace BusSim
             if (ex.FlashTimer > 0f) Notice(new Vector2(W * 0.5f, 112), Keys(ex.FlashText).Replace("▶ ", ""), 20);
             if (bus.EngineOn && bus.LowAir) Notice(new Vector2(W * 0.5f, 160), "공기압이 낮습니다. 찰 때까지 기다리세요", 18, (Time.time % 1f) < 0.6f);
             else if (!bus.Belt) Notice(new Vector2(W * 0.5f, 160), Keys("안전벨트를 매지 않았습니다 (B)"), 18, (Time.time % 1.2f) < 0.7f);
-            if (r.BusMsgT > 0f) Notice(new Vector2(W * 0.5f, RefH - (r.BusMsg.IndexOf('\n') >= 0 ? 150 : 136)), Options.Keys(r.BusMsg), 17);
+            if (r.BusMsgT > 0f) Notice(new Vector2(W * 0.5f, hintTop - (r.BusMsg.IndexOf('\n') >= 0 ? 46 : 32)), Options.Keys(r.BusMsg), 17);
         }
 
         string Cut(string t, int size, float w) { if (Wide(t, size) <= w) return t; int n = t.Length; while (n > 4 && Wide(t.Substring(0, n) + "…", size) > w) n--; return t.Substring(0, n) + "…"; }
@@ -417,7 +409,7 @@ namespace BusSim
                 foreach (float bite in new[] { BusController.BiteLow, BusController.BiteHigh }) Fill(new Rect(px - 4, y + 54 - 44 * bite, 28, 1.5f), Amber);
             }
             pedal(1, "브", bus.BrakePedal, Rgb(0xFF5A44)); pedal(2, "가", bus.Throttle, Rgb(0x3BD16A));
-            string help = GamePad.Active ? GamePad.Start + " 멈춤" : "F1 조작법    Esc 멈춤"; float hw = Wide(help, 13) + 20; Fill(new Rect(14, RefH - 14 - 26, hw, 26), Night); Txt(new Rect(14, RefH - 14 - 26, hw, 26), help, 13, white, TextAnchor.MiddleCenter);
+            string help = GamePad.Active ? GamePad.Start + " 멈춤" : "F1 조작법    Esc 멈춤"; if (r.ExamMode && (r.Exam.Running || r.Exam.Finished)) help = "<b>" + Clock(r.Exam.TimeUsed) + " / " + Clock(r.Exam.TimeLimit) + "</b>    " + help; float hw = Wide(help, 13) + 20; Fill(new Rect(14, RefH - 14 - 26, hw, 26), Night); Txt(new Rect(14, RefH - 14 - 26, hw, 26), help, 13, white, TextAnchor.MiddleCenter);
         }
 
         // ───────────────── 결과표 ─────────────────

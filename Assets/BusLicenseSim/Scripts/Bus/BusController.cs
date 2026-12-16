@@ -529,6 +529,7 @@ namespace BusSim
                 if (dirSteer > steerPeak) steerPeak = dirSteer;
                 if (steerPeak > 260f && dirSteer < 40f) { LeftSignal = RightSignal = false; steerPeak = 0f; }
             }
+            else steerPeak = 0f; // 꺼져 있던 동안의 핸들 각도가 다음 깜빡이를 꺼 버리지 않게 한다
 
             // 브레이크 계통 (대형버스는 에어브레이크, 트럭·승용차는 유압브레이크)
             float serviceEff, springEff;

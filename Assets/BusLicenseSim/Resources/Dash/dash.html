@@ -6,43 +6,47 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="theme-color" content="#14171a">
+<meta name="theme-color" content="#17181a">
 <title>면허 시험 대시보드</title>
 <style>
-:root{--bg:#14171a;--panel:#1e2327;--key:#2b3237;--edge:#3b444b;--ink:#f1f3f2;--dim:#a3adb3;--amber:#ffb02e;--green:#37c871;--red:#f2503f;--blue:#4b97ff;--gap:8px}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+/* 컴퓨터 화면과 같은 모양: 주행 중에는 검은 계기 띠, 메뉴는 종이 응시표, 과제는 파란 도로표지, 결과는 붉은 도장 */
+:root{--bg:#17181a;--panel:#17181a;--key:#26282b;--edge:#4a4d52;--ink:#f4f4f2;--dim:#9a9da2;--amber:#f0a21a;--green:#3bd16a;--red:#e2432e;--blue:#0b4ea2;--paper:#f3f0e6;--pen:#1e1d1a;--soft:#6a665b;--rule:#b9b3a2;--mark:#ffdf5e;--stamp:#c3301c;--gap:8px}
+*{box-sizing:border-box;margin:0;border-radius:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:600 15px/1.25 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
-button{font:inherit;color:inherit;background:var(--key);border:1px solid var(--edge);border-radius:8px;padding:0 6px;touch-action:none;min-width:0}
-button:active,button.hit{background:#46515a}
+button{font:inherit;color:inherit;background:var(--key);border:1px solid var(--edge);padding:0 6px;touch-action:none;min-width:0;appearance:none;-webkit-appearance:none}
+button:active,button.hit{background:var(--mark);color:var(--pen)}
+button svg{width:1.5em;height:1.2em;fill:currentColor;vertical-align:middle}
 [hidden]{display:none!important}
 #app{position:fixed;inset:0;display:grid;gap:var(--gap);
  padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
  grid-template:"top top top top" auto "wheel shift mid ped" minmax(0,1fr) / minmax(0,30fr) minmax(0,25fr) minmax(0,20fr) minmax(0,25fr)}
-/* 윗줄 */
-#top{grid-area:top;display:flex;align-items:center;gap:10px;min-height:38px}
-#score{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
-#score small{font-size:13px;color:var(--dim);font-weight:600}
-#say{flex:1;min-width:0;line-height:1.2}
+/* 윗줄: 점수 딱지 + 파란 표지 */
+#top{grid-area:top;display:flex;align-items:stretch;gap:8px;min-height:42px}
+#score{font-size:23px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;background:var(--paper);color:var(--pen);padding:0 12px;display:flex;align-items:center;gap:2px}
+#score small{font-size:13px;color:var(--soft);font-weight:600}
+#say{flex:1;min-width:0;line-height:1.2;background:var(--blue);color:#fff;outline:1.5px solid #fff;outline-offset:-4px;padding:5px 14px;display:flex;flex-direction:column;justify-content:center}
 #say b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#say span{display:block;color:var(--amber);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px}
-#top button{height:38px;padding:0 12px;flex:none}
-#go{background:var(--green);border-color:var(--green);color:#06210f}
+#say span{display:block;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#say span:empty{display:none}
+#top button{min-height:42px;padding:0 12px;flex:none}
+#go{background:var(--mark);border-color:var(--mark);color:var(--pen);font-weight:800}
 /* 핸들 */
 #wheel{grid-area:wheel;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;min-width:0}
 #wbox{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;touch-action:none}
-#wheel svg{max-width:100%;max-height:100%;width:100%;height:100%}
-#turn{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+#wheel #wbox svg{max-width:100%;max-height:100%;width:100%;height:100%}
+#turn{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums;margin-bottom:4px}
 .sig{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
 .sig button{height:clamp(44px,12vh,84px);font-size:22px}
-.on{background:var(--green)!important;border-color:var(--green)!important;color:#06210f}
-.on.r{background:var(--red)!important;border-color:var(--red)!important;color:#fff}
-.on.a{background:var(--amber)!important;border-color:var(--amber)!important;color:#2a1a00}
-.on.b{background:var(--blue)!important;border-color:var(--blue)!important;color:#fff}
+/* 켜진 단추: 차의 표시등처럼 글자와 아래 띠가 켜진다 */
+#app .on{color:var(--green);border-color:var(--green);box-shadow:inset 0 -4px 0 var(--green)}
+#app .on.r{color:#ff6a55;border-color:#ff6a55;box-shadow:inset 0 -4px 0 #ff6a55}
+#app .on.a{color:var(--amber);border-color:var(--amber);box-shadow:inset 0 -4px 0 var(--amber)}
+#app .on.b{color:#6fb0ff;border-color:#6fb0ff;box-shadow:inset 0 -4px 0 #6fb0ff}
 /* 계기와 스위치 */
 #mid{grid-area:mid;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--gap);min-height:0}
 #mid .sig{display:none}
-#dials{background:var(--panel);border-radius:12px;min-height:0;overflow:hidden}
+#dials{min-height:0;overflow:hidden}
 #dials svg{width:100%;height:100%;display:block}
 text{font-family:inherit;fill:var(--ink)}
 #sw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -51,17 +55,17 @@ text{font-family:inherit;fill:var(--ink)}
 #shift{grid-area:shift;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:var(--gap);min-height:0}
 #gears{display:grid;gap:6px}
 #gears button{height:clamp(50px,15vh,110px);font-size:22px;font-weight:800;padding:0}
-#gears .on{background:var(--ink)!important;color:#14171a;border-color:var(--ink)!important}
+#app #gears .on{background:var(--ink);color:var(--pen);border-color:var(--ink);box-shadow:none}
 .noclutch #shift{grid-template-rows:minmax(0,1fr)}
 .noclutch #gears button{height:auto;font-size:28px}
-/* 오른손: 브레이크와 가속 */
+/* 오른손: 브레이크와 가속. 고무 페달의 가로 홈 */
 #pedals{grid-area:ped;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0;touch-action:none}
-.ped{position:relative;background:var(--panel);border:1px solid var(--edge);border-radius:12px;overflow:hidden;touch-action:none;min-height:0;min-width:0}
-#pedals .ped{background:repeating-linear-gradient(0deg,#262c31 0 13px,#1e2327 13px 26px)}
+.ped{position:relative;background:var(--key);border:1px solid var(--edge);overflow:hidden;touch-action:none;min-height:0;min-width:0}
 .ped *{pointer-events:none}
-.ped i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--c);opacity:.85}
-.ped b{position:absolute;left:0;right:0;bottom:10px;text-align:center;text-shadow:0 1px 3px #000;font-size:17px}
-.ped u{position:absolute;left:0;right:0;background:#ffb02e40;border:solid var(--amber);border-width:2px 0;text-decoration:none;font-size:12px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;text-shadow:0 1px 3px #000}
+.ped i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--c)}
+#pedals .ped::after{content:"";position:absolute;inset:12px 12px 44px;background:repeating-linear-gradient(0deg,#0004 0 5px,transparent 5px 20px);pointer-events:none}
+.ped b{position:absolute;left:0;right:0;bottom:0;height:34px;line-height:34px;text-align:center;background:var(--bg);font-size:15px;z-index:2}
+.ped u{position:absolute;left:0;right:0;border:solid var(--amber);border-width:2px 0;color:var(--amber);text-decoration:none;font-size:12px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;z-index:1}
 .ped.hold{border-color:var(--ink)}
 /* 계기판만 쓰기 */
 .lite#app{grid-template:"top top" auto "mid shift" minmax(0,1fr) / minmax(0,3fr) minmax(0,2fr)}
@@ -86,22 +90,32 @@ text{font-family:inherit;fill:var(--ink)}
  .lite.noclutch #gears{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 }
 @media (orientation:portrait) and (max-width:600px){
- #top{flex-wrap:wrap;gap:6px}#score{flex:1}#say{order:9;flex:0 0 100%}
+ #top{flex-wrap:wrap;gap:6px}#score{flex:1}#say{order:9;flex:0 0 100%;min-height:44px}
  #top button{padding:0 9px;font-size:14px}
 }
-/* 덮는 화면 */
-.over{position:fixed;inset:0;background:var(--bg);padding:max(16px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));overflow:auto;touch-action:pan-y;z-index:10}
+/* 덮는 화면: 종이 서식 */
+.over{position:fixed;inset:0;background:var(--paper);color:var(--pen);padding:max(18px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));overflow:auto;touch-action:pan-y;z-index:10}
 .over>div{max-width:820px;margin:0 auto}
-.over h1{font-size:22px;margin-bottom:12px}
-.over h2{font-size:15px;color:var(--dim);margin:18px 0 8px}
-.over p{color:var(--dim);margin:8px 0;font-weight:500;line-height:1.5}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.over button{min-height:48px;touch-action:manipulation;padding:6px 10px}
-.over .main{width:100%;min-height:58px;font-size:19px;background:var(--green);border-color:var(--green);color:#06210f}
-.over .on{background:var(--ink);color:#14171a}
-.over input{font:700 28px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.2em;width:100%;max-width:300px;padding:12px;border-radius:8px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);text-transform:uppercase;user-select:text;-webkit-user-select:text}
-#why{color:var(--red)}
-#lost{z-index:30;display:flex;align-items:center;justify-content:center;text-align:center;background:#14171ae8}
+.over small{display:block;color:var(--soft);font-size:13px;font-weight:500}
+.over h1{font-size:30px;letter-spacing:.12em;padding-bottom:10px;border-bottom:2px solid var(--pen)}
+.over h2{font-size:17px;margin:24px 0 0;padding-bottom:6px;border-bottom:2px solid var(--pen)}
+.over p{color:var(--soft);margin:10px 0;font-weight:500;line-height:1.5;white-space:pre-line}
+.over button{min-height:48px;touch-action:manipulation;padding:6px 12px;background:none;border:1px solid var(--pen);color:var(--pen)}
+.over button:active{background:var(--mark)}
+.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));column-gap:28px}
+.rows button{border:0;border-bottom:1px solid var(--rule);text-align:left;display:flex;align-items:center;gap:12px;font-size:16px;font-weight:500;padding:4px 6px;min-height:50px}
+.rows button i{flex:none;width:20px;font-style:normal;color:var(--soft);font-size:14px;text-align:right}
+#lics button i{height:20px;border:1.5px solid var(--pen);position:relative}
+#lics .on{background:#e6e1d2;font-weight:800}
+#lics .on i::after{content:"";position:absolute;left:5px;top:-6px;width:8px;height:17px;border:solid var(--stamp);border-width:0 3.5px 3.5px 0;transform:rotate(40deg)}
+.over .main{width:100%;min-height:58px;font-size:20px;font-weight:800;background:var(--pen);color:var(--paper);margin-top:18px}
+.over .main:active{background:var(--mark);color:var(--pen)}
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:18px}
+.acts button:first-child,.acts button[hidden]+button[hidden]+button{background:var(--pen);color:var(--paper)}
+.stamp{display:inline-block;margin:22px 10px 8px;padding:8px 22px;font-size:32px;font-weight:800;letter-spacing:.2em;color:var(--stamp);border:4px double var(--stamp);outline:3px solid var(--stamp);outline-offset:3px;transform:rotate(-6deg)}
+.over input{font:700 28px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.2em;width:100%;max-width:300px;padding:12px;border:1.5px solid var(--pen);background:#fff;color:var(--pen);text-transform:uppercase;user-select:text;-webkit-user-select:text}
+#why{color:var(--stamp)}
+#lost{z-index:30;display:flex;align-items:center;justify-content:center;text-align:center;background:#17181ae8}
 #lost p{font-size:18px;color:var(--ink)}
 </style>
 </head>
@@ -116,21 +130,19 @@ text{font-family:inherit;fill:var(--ink)}
  </div>
  <div id="wheel"><div id="wbox">
   <svg viewBox="-110 -110 220 220" aria-label="핸들"><g id="rot">
-   <circle r="93" fill="none" stroke="#0a0c0d" stroke-width="27"/>
-   <circle r="93" fill="none" stroke="#3a4248" stroke-width="22"/>
-   <circle r="101" fill="none" stroke="#59646c" stroke-width="2"/>
-   <path d="M-84 -8 L-30 -14 L-30 16 L-82 14Z M84 -8 L30 -14 L30 16 L82 14Z M-13 28 L13 28 L10 84 L-10 84Z" fill="#30373c"/>
-   <rect x="-38" y="-24" width="76" height="56" rx="20" fill="#272d31" stroke="#48525a" stroke-width="1.5"/>
-   <rect x="-7" y="-105" width="14" height="24" rx="3" fill="#ffb02e"/>
+   <circle r="93" fill="none" stroke="#f4f4f2" stroke-width="19"/>
+   <path d="M-84 -8 L-30 -14 L-30 16 L-82 14Z M84 -8 L30 -14 L30 16 L82 14Z M-13 28 L13 28 L10 84 L-10 84Z" fill="#f4f4f2"/>
+   <rect x="-38" y="-24" width="76" height="56" rx="14" fill="#f4f4f2"/>
+   <rect x="-8" y="-103" width="16" height="20" fill="#f0a21a"/>
   </g></svg></div><div id="turn">핸들 똑바로</div>
-  <div class="sig"><button data-k="left" data-l="L" aria-label="왼쪽 깜빡이">◀</button><button data-k="right" data-l="R" aria-label="오른쪽 깜빡이">▶</button></div></div>
+  <div class="sig"><button data-k="left" data-l="L" aria-label="왼쪽 깜빡이"><svg viewBox="0 0 24 20"><path d="M11 1 1 10l10 9v-5h12V6H11z"/></svg></button><button data-k="right" data-l="R" aria-label="오른쪽 깜빡이"><svg viewBox="0 0 24 20"><path d="M13 1l10 9-10 9v-5H1V6h12z"/></svg></button></div></div>
  <div id="shift">
-  <div class="ped" id="clutch" style="--c:#4b97ff"><i></i><u>반클러치</u><b>클러치</b></div>
+  <div class="ped" id="clutch" style="--c:#8e9196"><i></i><u>반클러치</u><b>클러치</b></div>
   <div id="gears"></div>
  </div>
  <div id="mid">
   <div id="dials"><svg id="dsvg"></svg></div>
-  <div class="sig"><button data-k="left" data-l="L" aria-label="왼쪽 깜빡이">◀</button><button data-k="right" data-l="R" aria-label="오른쪽 깜빡이">▶</button></div>
+  <div class="sig"><button data-k="left" data-l="L" aria-label="왼쪽 깜빡이"><svg viewBox="0 0 24 20"><path d="M11 1 1 10l10 9v-5h12V6H11z"/></svg></button><button data-k="right" data-l="R" aria-label="오른쪽 깜빡이"><svg viewBox="0 0 24 20"><path d="M13 1l10 9-10 9v-5H1V6h12z"/></svg></button></div>
   <div id="sw">
    <button data-k="ign" data-l="eng">시동</button>
    <button data-k="belt" data-l="belt">벨트</button>
@@ -144,27 +156,27 @@ text{font-family:inherit;fill:var(--ink)}
   </div>
  </div>
  <div id="pedals">
-  <div class="ped" data-p="b" style="--c:#f2503f"><i></i><b>브레이크</b></div>
-  <div class="ped" data-p="t" style="--c:#37c871"><i></i><b>가속</b></div>
+  <div class="ped" data-p="b" style="--c:#e2432e"><i></i><b>브레이크</b></div>
+  <div class="ped" data-p="t" style="--c:#2c9a4b"><i></i><b>가속</b></div>
  </div>
 </div>
 
 <div class="over" id="menu" hidden><div>
- <h1 id="mname"></h1>
- <div class="grid" id="lics"></div>
- <h2>실전 시험</h2><button class="main" data-k="exam">시험 시작</button>
- <h2>과제별 연습</h2><div class="grid" id="tasks"></div>
- <h2>이 기기</h2><button id="vib"></button><p id="vnote"></p>
+ <small>자동차운전면허 장내기능시험 (연습용)</small><h1 id="mname"></h1>
+ <div class="rows" id="lics"></div>
+ <button class="main" data-k="exam">시험 시작</button>
+ <h2>과제별 연습</h2><div class="rows" id="tasks"></div>
+ <h2>이 기기</h2><p id="vnote"></p><button id="vib"></button>
 </div></div>
 
 <div class="over" id="stop" hidden><div>
- <h1 id="stitle"></h1><p id="stext"></p>
- <div class="grid"><button data-k="pause" id="cont">계속하기</button><button data-k="retry" id="again">처음부터 다시</button><button data-k="exam" id="reexam">다시 시험</button><button data-k="menu">메뉴로</button></div>
+ <small id="sname"></small><h1 id="stitle"></h1><div id="seal" class="stamp"></div><p id="stext"></p>
+ <div class="acts"><button data-k="pause" id="cont">계속하기</button><button data-k="retry" id="again">처음부터 다시</button><button data-k="exam" id="reexam">다시 시험</button><button data-k="menu">메뉴로</button></div>
 </div></div>
 
 <div class="over" id="code" hidden><div>
  <h1>접속 코드를 입력하세요</h1>
- <p>컴퓨터 화면의 ‘폰·아이패드 연결’에 적힌 여섯 글자입니다.</p>
+ <p>컴퓨터 화면의 ‘폰을 계기판으로’에 적힌 여섯 글자입니다.</p>
  <form id="cf"><input id="ci" maxlength="6" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="접속 코드"><p id="why"></p><button class="main" style="max-width:300px">연결</button></form>
 </div></div>
 
@@ -223,7 +235,7 @@ $('mode').addEventListener('click',function(){setLite(!lite)});
 var canVib=!!navigator.vibrate,vibOn=store.get('vib')!=='0',vibT=0,vibA=0,kickEnd=0;
 function buzz(ms){if(canVib&&vibOn){navigator.vibrate(ms);kickEnd=Date.now()+ms}}
 function setVib(v){vibOn=v;store.set('vib',v?'1':'0');$('vib').textContent='진동: '+(v?'켬':'끔');if(!v&&canVib)navigator.vibrate(0);
- $('vnote').textContent=canVib?'세기는 컴퓨터 시작 메뉴의 ‘진동’에서 바꿉니다.':'이 기기의 브라우저는 진동을 지원하지 않습니다. 대신 화면의 핸들이 떨립니다.'}
+ $('vnote').textContent=canVib?'세기는 컴퓨터의 ‘설정 → 패드 진동’에서 바꿉니다.':'이 기기의 브라우저는 진동을 지원하지 않습니다. 대신 화면의 핸들이 떨립니다.'}
 $('vib').addEventListener('click',function(){setVib(!vibOn);buzz(200)});
 /* 진동 모터는 켜고 끄기만 되므로, 켜는 시간의 비율로 세기를 흉내 낸다 */
 function shake(){
@@ -278,13 +290,13 @@ function release(){clearTimeout(graceT);for(var p in ped){var o=ped[p];o.id=null
 function pol(cx,cy,r,a){a=a*Math.PI/180;return (cx+r*Math.cos(a)).toFixed(1)+' '+(cy+r*Math.sin(a)).toFixed(1)}
 var A0=140,A1=400,dialFor='';
 function dial(id,cx,cy,r,max,step,red,unit,div){
- var h='<path d="M'+pol(cx,cy,r,A0)+' A'+r+' '+r+' 0 1 1 '+pol(cx,cy,r,A1)+'" fill="none" stroke="#3b444b" stroke-width="3"/>';
- if(red<max)h+='<path d="M'+pol(cx,cy,r,A0+(A1-A0)*red/max)+' A'+r+' '+r+' 0 0 1 '+pol(cx,cy,r,A1)+'" fill="none" stroke="#f2503f" stroke-width="4"/>';
+ var h='<path d="M'+pol(cx,cy,r,A0)+' A'+r+' '+r+' 0 1 1 '+pol(cx,cy,r,A1)+'" fill="none" stroke="#4a4d52" stroke-width="2"/>';
+ if(red<max)h+='<path d="M'+pol(cx,cy,r,A0+(A1-A0)*red/max)+' A'+r+' '+r+' 0 0 1 '+pol(cx,cy,r,A1)+'" fill="none" stroke="#e2432e" stroke-width="4"/>';
  for(var v=0;v<=max+0.01;v+=step/2){var a=A0+(A1-A0)*v/max,big=Math.abs(v/step-Math.round(v/step))<0.01;
-  h+='<path d="M'+pol(cx,cy,r-2,a)+' L'+pol(cx,cy,r-(big?11:6),a)+'" stroke="#c9d0d3" stroke-width="'+(big?2:1)+'"/>';
+  h+='<path d="M'+pol(cx,cy,r-2,a)+' L'+pol(cx,cy,r-(big?11:6),a)+'" stroke="#f4f4f2" stroke-width="'+(big?2:1)+'"/>';
   if(big){var t=pol(cx,cy,r-21,a).split(' ');h+='<text x="'+t[0]+'" y="'+(+t[1]+4)+'" text-anchor="middle" font-size="11.5">'+(v/div)+'</text>'}}
- return h+'<path id="'+id+'" d="M-2.2 8 L-1 '+(-(r-9))+' L1 '+(-(r-9))+' L2.2 8Z" fill="#ffb02e"/><circle cx="'+cx+'" cy="'+cy+'" r="7" fill="#59646c"/>'+
-  '<text x="'+cx+'" y="'+(cy+r*0.74)+'" text-anchor="middle" font-size="11" style="fill:#a3adb3">'+unit+'</text>';
+ return h+'<path id="'+id+'" d="M-2.2 8 L-1 '+(-(r-9))+' L1 '+(-(r-9))+' L2.2 8Z" fill="#ff5a44"/><circle cx="'+cx+'" cy="'+cy+'" r="7" fill="#4a4d52"/>'+
+  '<text x="'+cx+'" y="'+(cy+r*0.74)+'" text-anchor="middle" font-size="11" style="fill:#9a9da2">'+unit+'</text>';
 }
 function needle(id,cx,cy,f){$(id).setAttribute('transform','translate('+cx+' '+cy+') rotate('+(A0+90+(A1-A0)*Math.max(0,Math.min(1,f))).toFixed(1)+')')}
 function dials(){
@@ -293,14 +305,14 @@ function dials(){
  $('dsvg').setAttribute('viewBox',lite?'0 0 400 205':'0 0 200 205');
  $('dsvg').innerHTML=lite?dial('nv',92,98,80,60,10,99,'km/h',1)+dial('nr',308,98,80,rm,st,S.red,'×1000 rpm',1000)+
   '<text id="dg" x="200" y="84" text-anchor="middle" font-size="58" font-weight="800"></text>'+
-  '<text x="200" y="104" text-anchor="middle" font-size="12" style="fill:#a3adb3">기어</text>'+
+  '<text x="200" y="104" text-anchor="middle" font-size="12" style="fill:#9a9da2">기어</text>'+
   '<text id="dv" x="92" y="137" text-anchor="middle" font-size="27" font-weight="800"></text>'+air(200)
-  :dial('nr',100,92,84,rm,st,S.red,'',1000)+'<circle cx="100" cy="92" r="46" fill="#1e2327"/>'+
+  :dial('nr',100,92,84,rm,st,S.red,'',1000)+'<circle cx="100" cy="92" r="46" fill="#17181a"/>'+
   '<text id="dv" x="100" y="103" text-anchor="middle" font-size="50" font-weight="800"></text>'+
-  '<text x="100" y="121" text-anchor="middle" font-size="13" style="fill:#a3adb3">km/h</text>'+
-  '<text id="dg" x="100" y="160" text-anchor="middle" font-size="30" font-weight="800" style="fill:#ffb02e"></text>'+air(100);
+  '<text x="100" y="121" text-anchor="middle" font-size="13" style="fill:#9a9da2">km/h</text>'+
+  '<text id="dg" x="100" y="160" text-anchor="middle" font-size="30" font-weight="800" style="fill:#f4f4f2"></text>'+air(100);
 }
-function air(x){return S.hasair?'<text id="da" x="'+x+'" y="'+(x>100?172:181)+'" text-anchor="middle" font-size="13"></text><rect x="'+(x-60)+'" y="187" width="120" height="9" rx="2" fill="#3b444b"/><rect id="dab" x="'+(x-60)+'" y="187" width="0" height="9" rx="2"/><path d="M'+(x+6)+' 183v17" stroke="#f1f3f2" stroke-width="1.5"/>':''}
+function air(x){return S.hasair?'<text id="da" x="'+x+'" y="'+(x>100?172:181)+'" text-anchor="middle" font-size="13"></text><rect x="'+(x-60)+'" y="187" width="120" height="9" fill="#4a4d52"/><rect id="dab" x="'+(x-60)+'" y="187" width="0" height="9"/><path d="M'+(x+6)+' 183v17" stroke="#f0a21a" stroke-width="2"/>':''}
 var gearsFor='';
 function gears(){
  var k=(S.auto?'a':'m')+S.mg+lite;if(k===gearsFor)return;gearsFor=k;
@@ -319,26 +331,25 @@ function draw(){
  if(menu||over){if(ped.c.v!==null||ped.b.v!==null||ped.t.v!==null)release();quiet()}
  if(menu){
   var mk=JSON.stringify([S.lic,S.lics,S.tasks]);
-  if(mk!==menuFor){menuFor=mk;$('mname').textContent='무엇을 연습할까요?';
-   var fill=function(id,a,pre,sel){var d=$(id);d.innerHTML='';a.forEach(function(t,i){var b=document.createElement('button');b.textContent=(pre==='task:'?(i+1)+'. ':'')+t;b.dataset.k=pre+i;if(i===sel)b.className='on';d.appendChild(b)})};
+  if(mk!==menuFor){menuFor=mk;$('mname').textContent='응시표';
+   var fill=function(id,a,pre,sel){var d=$(id);d.innerHTML='';a.forEach(function(t,i){var b=document.createElement('button');var n=document.createElement('i');if(pre==='task:')n.textContent=i+1;b.appendChild(n);b.appendChild(document.createTextNode(t));b.dataset.k=pre+i;if(i===sel)b.className='on';d.appendChild(b)})};
    fill('lics',S.lics,'lic:',S.lic);fill('tasks',S.tasks,'task:',-1)}
   return;
  }
  if(over){
   var res=S.st==='result';
-  $('stitle').textContent=res?(S.pass?'합격 ':'불합격 ')+S.score+'점':'일시정지';
-  $('stitle').style.color=res?(S.pass?'var(--green)':'var(--red)'):'';
-  $('stext').textContent=res?S.why:S.name;
+  $('sname').textContent=S.name;$('stitle').textContent=res?'채점표 '+S.score+'점':'잠시 멈춤';show($('seal'),res);$('seal').textContent=S.pass?'합격':'불합격';
+  $('stext').textContent=res?S.why:S.task||'';
   show($('cont'),!res);show($('again'),!res);show($('reexam'),res);$('again').textContent=S.exam?'시험 처음부터 다시':'현재 과제 다시';
  }
- $('score').firstChild.nodeValue=S.score;$('score').style.color=S.score>=90?'':S.score>=80?'var(--amber)':'var(--red)';
+ $('score').firstChild.nodeValue=S.score;$('score').style.color=S.score>=80?'':'var(--stamp)';
  $('task').textContent=S.task||'';
  $('info').textContent=plain(S.flash||S.msg||S.info);
  show($('go'),!!S.wait);
  dials();gears();
  if(lite)needle('nv',92,98,S.v/60);needle('nr',lite?308:100,lite?98:92,S.rpm/dials.rm);shake();
  $('dv').textContent=Math.round(S.v);$('dg').textContent=S.gear;
- if(S.hasair){$('da').textContent='공기압 '+S.air.toFixed(1)+(S.low?' 부족':' bar');$('dab').setAttribute('width',(120*Math.min(1,S.air/10)).toFixed(1));$('dab').style.fill=S.low?'var(--red)':'var(--blue)'}
+ if(S.hasair){$('da').textContent='공기압 '+S.air.toFixed(1)+(S.low?' 부족':' bar');$('dab').setAttribute('width',(120*Math.min(1,S.air/10)).toFixed(1));$('dab').style.fill=S.low?'var(--red)':'#f4f4f2'}
  on('L',(S.L||S.H)&&S.bl);on('R',(S.R||S.H)&&S.bl);on('H',S.H&&S.bl);on('eng',S.eng);on('belt',S.belt);on('park',S.park);on('head',S.head);on('high',S.high);on('wip',S.wip);on('exh',S.exh);
  $('bexh').disabled=!S.hasexh;$('bexh').style.opacity=S.hasexh?'':.3;
  Array.prototype.forEach.call($('gears').children,function(b){b.classList.toggle('on',b.dataset.g===S.gear)});
