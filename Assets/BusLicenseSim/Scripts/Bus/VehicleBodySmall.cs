@@ -138,7 +138,6 @@ namespace BusSim
             const int na = 92; int ny = 44;
             float H = s.Height, arch = 0.42f;
             var tex = MeshTools.MakeTex(2048, 1024, (u, v) => PaintTruckCab(TruckShell(u, Mathf.Lerp(TruckBase, H, v)), u), false);
-            var mat = MeshTools.Textured(tex, 0.72f);
             foreach (int sd in new[] { 1, -1 })
             {
                 var q = new Surf();
@@ -159,7 +158,7 @@ namespace BusSim
                         q.Add(new Vector3(p.x * sd, p.y, p.z), new Vector3(n.x * sd, n.y, n.z), new Vector2(a, Mathf.InverseLerp(TruckBase, H, y)));
                     }
                 for (int j = 0; j < ny; j++) for (int i = 0; i < na; i++) { int a = j * (na + 1) + i; q.Quad(a, a + 1, a + na + 2, a + na + 1); }
-                MeshTools.Obj("TruckCab", root, q.ToMesh(), mat, Vector3.zero, Quaternion.identity);
+                Skin("TruckCab", q.ToMesh(), tex, 0.72f);
 
                 // 지붕
                 var r = new Surf();
@@ -193,7 +192,7 @@ namespace BusSim
                     if (RR(x, y, -0.56f, 0.56f, 1.30f, 1.74f, 0.07f)) return RR(x, y, -0.53f, 0.53f, 1.33f, 1.71f, 0.05f) ? Pane(1.5f + y * 0.4f) : TrimBlack;
                     return TruckWhite;
                 }, false);
-                MeshTools.Obj("TruckBack", root, q.ToMesh(), MeshTools.Textured(t, 0.6f), Vector3.zero, Quaternion.identity);
+                Skin("TruckBack", q.ToMesh(), t, 0.6f);
             }
 
             RoofCapSign(new Vector3(0, H + 0.095f, front - 0.85f), "1종보통 " + s.CarNo);
@@ -258,7 +257,7 @@ namespace BusSim
                 if (RR(x, y, -2f, gx, 1.115f, 1.845f, 0.07f))                   // 앞유리
                     c = RR(x, y, -2f, gx - 0.035f, 1.165f, 1.80f, 0.05f) ? Pane(1.4f + (y - 1.1f) * 1.3f) : TrimBlack;
             }
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
 
@@ -271,7 +270,7 @@ namespace BusSim
             if (Mathf.Repeat(y - 0.80f, 0.095f) < 0.012f) c *= 0.84f;           // 가로 골
             if (Mathf.Abs(Mathf.Repeat(z - rear, 0.60f) - 0.30f) < 0.012f) c *= 0.80f; // 세로 기둥
             if (y > 1.155f) c = c * 0.9f;
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
 
@@ -304,7 +303,7 @@ namespace BusSim
                 float y = y0 + v * hh; Color c = v < 0.24f ? Green : Orange;
                 if (Mathf.Repeat(y - 0.80f, 0.095f) < 0.012f) c *= 0.86f;
                 if (Mathf.Abs(Mathf.Abs(u - 0.5f) - 0.42f) < 0.010f) c *= 0.7f;
-                c.a = 1f; return c;
+                c.a = c.a < 0.01f ? 0f : 1f; return c;
             }, false);
             Material sideMat = MeshTools.Textured(sideTex, 0.5f), rearMat = MeshTools.Textured(rearTex, 0.5f);
             foreach (int sd in new[] { -1, 1 })
@@ -426,7 +425,6 @@ namespace BusSim
                 Vector4 p = Vector4.Lerp(Vector4.Lerp(T[i][j], T[i + 1][j], fi - i), Vector4.Lerp(T[i][j + 1], T[i + 1][j + 1], fi - i), fj - j);
                 return PaintSedan(p, Mathf.Lerp(rear, front, u));
             }, false);
-            var mat = MeshTools.Textured(tex, 0.80f);
             foreach (int sd in new[] { 1, -1 })
             {
                 var q = new Surf();
@@ -442,7 +440,7 @@ namespace BusSim
                         q.Add(new Vector3(p.x * sd, p.y, p.z), new Vector3(n.x * sd, n.y, n.z), new Vector2(i / (float)nz, j / (float)SdJ));
                     }
                 for (int i = 0; i < nz; i++) for (int j = 0; j < SdJ; j++) { int a = i * (SdJ + 1) + j; q.Quad(a, a + 1, a + SdJ + 2, a + SdJ + 1); }
-                MeshTools.Obj("SedanBody", root, q.ToMesh(), mat, Vector3.zero, Quaternion.identity);
+                Skin("SedanBody", q.ToMesh(), tex, 0.80f);
                 SmallArchTrim(sd, 0f, SdArch);
                 SmallArchTrim(sd, s.Wheelbase, SdArch);
             }
@@ -515,7 +513,7 @@ namespace BusSim
                 c = (Mathf.Repeat(x * 22f, 1f) < 0.16f || Mathf.Repeat(y * 34f, 1f) < 0.22f) ? new Color(0.17f, 0.18f, 0.19f) : TrimBlack;
             if (RR(x, y, 0.505f, 0.66f, 0.325f, 0.435f, 0.03f)) c = TrimBlack;  // 안개등 자리
             if (Mathf.Abs(y - 0.690f) < 0.004f && x < 0.42f) c *= 0.6f;         // 보닛 끝선
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
 
@@ -526,7 +524,7 @@ namespace BusSim
             if (RR(x, y, -1f, 0.31f, 0.635f, 0.80f, 0.03f)) c *= 0.86f;         // 번호판 자리
             if (Mathf.Abs(y - 0.600f) < 0.005f) c *= 0.55f;                     // 범퍼와 트렁크 이음선
             if (RR(x, y, 0.52f, 0.66f, 0.40f, 0.43f, 0.012f)) c = new Color(0.45f, 0.04f, 0.04f); // 반사판
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
 
@@ -568,7 +566,7 @@ namespace BusSim
             if (z > 2.31f && Mathf.Abs(k - 5.75f) < 0.05f) c *= 0.55f;
             if (z < -0.49f && Mathf.Abs(k - 5.9f) < 0.06f) c *= 0.55f;
             if (Mathf.Abs(z - 2.31f) < 0.010f && k > 5.7f) c = TrimBlack;
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
     }

@@ -31,11 +31,13 @@ namespace BusSim
         public bool AwaitOrder;
         public bool ShowHelp;
         public bool ShowPhone;
+        public bool ShowSettings;
         public CourseData Course;
         public BusController Bus;
         public ExamManager Exam;
         public CameraRig Rig;
         public Sfx Sfx;
+        public ExamTerminal Terminal;
         public string BusMsg = "";
         public float BusMsgT;
 
@@ -116,7 +118,8 @@ namespace BusSim
             {
                 Rig.AttachVehicle(Bus, Course);
             }
-            visual.SetMirrorTextures(Rig.LeftRT, Rig.RightRT);
+            visual.SetMirrorTextures(Rig.LeftRT, Rig.RightRT); visual.SetRoomMirror(Rig.RoomRT);
+            Terminal = visual.Terminal; if (Terminal != null) Terminal.Bind(this);
 
             Exam.C = Course;
             Exam.Bus = Bus;
@@ -167,17 +170,7 @@ namespace BusSim
             QualitySettings.antiAliasing = 4;
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
             QualitySettings.realtimeReflectionProbes = true;
-            var skyShader = Shader.Find("Skybox/Procedural");
-            if (skyShader != null)
-            {
-                var sky = new Material(skyShader);
-                sky.SetFloat("_SunSize", 0.03f);
-                sky.SetFloat("_AtmosphereThickness", 0.72f);
-                sky.SetFloat("_Exposure", 1.45f);
-                sky.SetColor("_SkyTint", new Color(0.45f, 0.5f, 0.55f));
-                sky.SetColor("_GroundColor", new Color(0.55f, 0.6f, 0.62f));
-                RenderSettings.skybox = sky;
-            }
+            MeshTools.Globals(); RenderSettings.skybox = new Material(Resources.Load<Shader>("BusSky"));
             var pg = new GameObject("Reflection");
             pg.transform.SetParent(transform, false);
             pg.transform.position = new Vector3(48f, 6f, 45f);
@@ -190,13 +183,13 @@ namespace BusSim
             reflection = probe;
             RenderSettings.sun = l;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.55f, 0.6f, 0.68f);
-            RenderSettings.ambientEquatorColor = new Color(0.45f, 0.47f, 0.48f);
+            RenderSettings.ambientSkyColor = new Color(0.58f, 0.64f, 0.72f);
+            RenderSettings.ambientEquatorColor = new Color(0.50f, 0.52f, 0.53f);
             RenderSettings.ambientGroundColor = new Color(0.25f, 0.26f, 0.22f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogDensity = 0.0011f;
-            RenderSettings.fogColor = new Color(0.72f, 0.8f, 0.88f);
+            RenderSettings.fogColor = new Color(0.78f, 0.85f, 0.90f);
         }
 
         // ───────────────────── 상태 전환 ─────────────────────
@@ -218,7 +211,7 @@ namespace BusSim
             AwaitOrder = true;
             Rig.CurrentMode = CameraRig.Mode.Driver;
             St = State.Driving;
-            ShowHelp = false;
+            ShowHelp = false; ShowSettings = false;
         }
 
         public void StartPractice(int index)
@@ -232,11 +225,11 @@ namespace BusSim
             Exam.Begin(false, index);
             Rig.CurrentMode = CameraRig.Mode.Driver;
             St = State.Driving;
-            ShowHelp = false;
+            ShowHelp = false; ShowSettings = false;
             Exam.Flash("연습: " + t.Name);
         }
 
-        public void Resume() { St = State.Driving; ShowHelp = false; }
+        public void Resume() { St = State.Driving; ShowHelp = false; ShowSettings = false; }
 
         /// <summary>시험은 처음부터, 연습은 현재 과제부터 다시.</summary>
         public void Retry()
@@ -323,10 +316,15 @@ namespace BusSim
             int vs = St == State.Driving ? 1 : 2;
             if (QualitySettings.vSyncCount != vs) QualitySettings.vSyncCount = vs;
             GamePad.Poll();
+            bool wheel = St == State.Driving && Options.MouseSteer && !GamePad.Active && Application.isFocused; // 마우스 핸들을 쓰는 동안만 화살표를 감춘다
+            if ((Cursor.lockState == CursorLockMode.Locked) != wheel) { Cursor.lockState = wheel ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !wheel; }
+            if (hud.Capturing) { hud.CaptureKey(); return; }
             if (GameInput.Down(K.F11)) ToggleFullscreen();
             if (GameInput.Down(K.F1)) ShowHelp = !ShowHelp;
             else if (ShowHelp && (GamePad.Pressed(Pad.East) || GamePad.Pressed(Pad.Start))) { ShowHelp = false; return; }
             if (ShowPhone && (GameInput.Down(K.Escape) || GamePad.Pressed(Pad.East))) ShowPhone = false;
+            if (ShowSettings && (GameInput.Down(K.Escape) || GamePad.Pressed(Pad.East))) { ShowSettings = false; return; }
+            if (ShowHelp && GameInput.Down(K.Escape)) { ShowHelp = false; return; }
             hud.Navigate();
             if (St == State.Paused)
             {
@@ -338,7 +336,7 @@ namespace BusSim
 
             if (St == State.Driving)
             {
-                if (GameInput.Down(K.Escape)) { GoMenu(); return; }
+                if (GameInput.Down(K.Escape)) { St = State.Paused; return; }
                 if (GameInput.Down(K.Backspace)) { Retry(); return; }
                 if (GamePad.Pressed(Pad.Back) || (GamePad.Pressed(Pad.Start) && !AwaitOrder)) { St = State.Paused; return; }
                 if (GameInput.Down(K.G)) { RouteGuide.On = !RouteGuide.On; BusMsg = RouteGuide.On ? "길 안내 켜짐" : "길 안내 꺼짐 — 실제 시험장처럼 노면 화살표를 보고 갑니다"; BusMsgT = 3f; }
@@ -350,8 +348,8 @@ namespace BusSim
                 {
                     if (GameInput.Down(K.Enter) || PhoneDash.Take("start") || GamePad.Pressed(Pad.Start))
                     {
-                        if (!Bus.Belt) { BusMsg = "안전벨트(" + (GamePad.Active ? GamePad.North : "B") + ")를 먼저 착용하세요"; BusMsgT = 3f; }
-                        else if (LicenseSpec.IsRegular(License) && !Bus.EngineOn) { BusMsg = "시동(" + (GamePad.Active ? GamePad.West : "I") + ")을 먼저 거세요"; BusMsgT = 3f; }
+                        if (!Bus.Belt) { BusMsg = "안전벨트(" + (GamePad.Active ? GamePad.North : GameInput.Name(K.B)) + ")를 먼저 착용하세요"; BusMsgT = 3f; }
+                        else if (LicenseSpec.IsRegular(License) && !Bus.EngineOn) { BusMsg = "시동(" + (GamePad.Active ? GamePad.West : GameInput.Name(K.I)) + ")을 먼저 거세요"; BusMsgT = 3f; }
                         else BeginOrder();
                     }
                     else if ((Bus.Pos - prepPos).magnitude > 0.5f)

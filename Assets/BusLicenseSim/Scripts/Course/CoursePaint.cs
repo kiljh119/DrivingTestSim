@@ -9,15 +9,16 @@ namespace BusSim
     /// </summary>
     public partial class CourseBuilder
     {
-        MeshKit.Batch curbY, curbB; // 경사로 방호벽의 황색·흑색 칠
-        const float StripeLen = 0.6f;
+        MeshKit.Batch curbY, curbB, joint; // 경사로 방호벽의 황색·흑색 칠, 연석 이음매
+        const float StripeLen = 1.0f;
 
         void PaintBatches()
         {
             curbY = new MeshKit.Batch(MeshKit.Lit(new Color(0.86f, 0.62f, 0.07f), 0.15f)) { CastShadows = true };
             curbB = new MeshKit.Batch(MeshKit.Lit(new Color(0.07f, 0.07f, 0.075f), 0.2f)) { CastShadows = true };
+            joint = new MeshKit.Batch(MeshKit.Lit(new Color(0.20f, 0.19f, 0.18f), 0.05f));
         }
-        void BuildPaint() { curbY.Build("CurbYellow", root); curbB.Build("CurbBlack", root); }
+        void BuildPaint() { joint.Build("CurbJoints", root); curbY.Build("CurbYellow", root); curbB.Build("CurbBlack", root); }
 
         /// <summary>연석. 용인 시험장은 칠하지 않은 회색 콘크리트다.</summary>
         void Curb(List<Vector2> poly, bool inward)
@@ -39,6 +40,12 @@ namespace BusSim
                     b.TwoSided(a0, a1, b1); b.TwoSided(a0, b1, b0);
                     int c0 = b.Add(Geo.To3(o0, CurbH)), c1 = b.Add(Geo.To3(o1, CurbH)), d0 = b.Add(Geo.To3(i0, CurbH)), d1 = b.Add(Geo.To3(i1, CurbH));
                     b.TriUp(c0, c1, d1); b.TriUp(c0, d1, d0);
+                    if (Mathf.Abs((s + d) - cell * StripeLen) < 0.01f) // 1m 마다 이음매
+                    {
+                        Vector2 g = (poly[k] - poly[i]) / len * 0.007f, n2 = (o0 - i0).normalized * 0.003f, u0 = o0 + n2 - g, u1 = o0 + n2 + g;
+                        int j0 = joint.Add(Geo.To3(u0, -0.02f)), j1 = joint.Add(Geo.To3(u1, -0.02f)), j2 = joint.Add(Geo.To3(u1, CurbH + 0.003f)), j3 = joint.Add(Geo.To3(u0, CurbH + 0.003f)), j4 = joint.Add(Geo.To3(i0 + g, CurbH + 0.003f)), j5 = joint.Add(Geo.To3(i0 - g, CurbH + 0.003f));
+                        joint.TwoSided(j0, j1, j2); joint.TwoSided(j0, j2, j3); joint.TriUp(j3, j2, j4); joint.TriUp(j3, j4, j5);
+                    }
                     d = e;
                 }
                 s += len;
@@ -191,40 +198,74 @@ namespace BusSim
             var g = MeshKit.Prim(PrimitiveType.Quad, root, c, new Vector3(w, h, 1f), SignMat(tex), face); g.name = "Sign_" + tex;
         }
 
-        /// <summary>신호등: 회색 강관 기둥에서 차로 위로 뻗은 팔, 검은 가로형 4색(적·황·좌회전 화살표·녹).</summary>
+        // ───────────────────── 신호등 ─────────────────────
+        static readonly Material[] lampOff = new Material[4], lampOn = new Material[4];
+        /// <summary>LED 신호등 렌즈. k: 0 적, 1 황, 2 좌회전 화살표, 3 녹. 작은 등이 촘촘히 박힌 모양을 그린다.</summary>
+        public static Material Lamp(int k, bool on)
+        {
+            var arr = on ? lampOn : lampOff; if (arr[k] != null && arr[k].mainTexture != null) return arr[k];
+            Color c = k == 0 ? new Color(1f, 0.13f, 0.07f) : k == 1 ? new Color(1f, 0.68f, 0.06f) : new Color(0.08f, 1f, 0.62f);
+            var t = MeshTools.MakeTex(256, 256, (u, v) =>
+            {
+                float x = u * 2f - 1f, y = v * 2f - 1f, d = Mathf.Sqrt(x * x + y * y), rim = Mathf.Clamp01((d - 0.93f) / 0.07f);
+                float gy = v * 24f; int row = (int)gy; float gx = u * 24f + (row & 1) * 0.5f, dot = new Vector2(Mathf.Repeat(gx, 1f) - 0.5f, Mathf.Repeat(gy, 1f) - 0.5f).magnitude;
+                bool ar = k != 2 || (x < -0.02f ? Mathf.Abs(y) < (x + 0.72f) * 0.82f && x > -0.72f : x < 0.66f && Mathf.Abs(y) < 0.17f); // 왼쪽 화살표
+                bool lens = d < 0.92f && ar; Color dark = Color.Lerp(new Color(0.035f, 0.037f, 0.04f), new Color(c.r * 0.12f, c.g * 0.12f, c.b * 0.12f), lens ? 0.8f : 0.1f);
+                float spec = Mathf.Clamp01(1f - new Vector2(x + 0.25f, y - 0.5f).magnitude * 2.2f) * 0.10f; // 덮개에 비친 하늘
+                if (!on || !lens) { float q = lens && dot < 0.3f ? 1.5f : 1f; return Color.Lerp(new Color(dark.r * q + spec, dark.g * q + spec, dark.b * q + spec), new Color(0.02f, 0.02f, 0.022f), rim); }
+                float b = Mathf.Lerp(1f, 0.55f, Mathf.Clamp01(dot * 2.4f - 0.5f)), hot = Mathf.Clamp01(1f - dot * 3.2f) * 0.55f; // 등 하나하나의 밝은 점
+                return Color.Lerp(new Color(c.r * b + hot, c.g * b + hot, c.b * b + hot), new Color(0.02f, 0.02f, 0.022f), rim);
+            }, false);
+            arr[k] = new Material(Resources.Load<Shader>("BusScreen")) { mainTexture = t }; return arr[k];
+        }
+
+        static Mesh lensMesh, visorMesh;
+        static void SignalMeshes()
+        {
+            if (lensMesh != null && visorMesh != null) return;
+            const int n = 32; const float r = 0.15f; var b = new MeshB(); b.V.Add(Vector3.zero); b.N.Add(Vector3.back); b.U.Add(new Vector2(0.5f, 0.5f));
+            for (int i = 0; i <= n; i++) { float a = i * Mathf.PI * 2f / n; var d = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); b.V.Add(d * r); b.N.Add(Vector3.back); b.U.Add(new Vector2(0.5f + d.x * 0.5f, 0.5f + d.y * 0.5f)); }
+            for (int i = 1; i <= n; i++) b.T.AddRange(new[] { 0, i + 1, i });
+            lensMesh = b.ToMesh("Lens");
+            // 챙: 위쪽이 길고 아래쪽은 트인 반원통
+            var v = new MeshB(); var uv = new Rect(0, 0, 1, 1); const int m = 24;
+            for (int i = 0; i < m; i++)
+            {
+                System.Func<int, float, float, Vector3> at = (k, rr, f) => { float t = k / (float)m * 2f - 1f, a = Mathf.PI * (0.5f + t * 0.72f); return new Vector3(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr, -f * (0.07f + 0.20f * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(t * Mathf.PI * 0.5f)), 0.7f))); };
+                v.Quad(at(i, 0.172f, 0), at(i + 1, 0.172f, 0), at(i + 1, 0.172f, 1), at(i, 0.172f, 1), uv); v.Quad(at(i + 1, 0.166f, 0), at(i, 0.166f, 0), at(i, 0.166f, 1), at(i + 1, 0.166f, 1), uv); v.Quad(at(i, 0.172f, 1), at(i + 1, 0.172f, 1), at(i + 1, 0.166f, 1), at(i, 0.166f, 1), uv);
+                v.Quad(at(i + 1, 0.172f, 0), at(i, 0.172f, 0), at(i, 0.172f, 1), at(i + 1, 0.172f, 1), uv);
+            }
+            visorMesh = v.ToMesh("Visor");
+        }
+
+        /// <summary>신호등: 회색 강관 기둥에서 차로 위로 뻗은 팔에 검은 가로형 4색등(적·황·좌회전 화살표·녹)을 매단다.</summary>
         void SignalHead(Frame f, float poleX, int axis)
         {
-            var pm = MeshKit.Lit(new Color(0.62f, 0.64f, 0.65f), 0.45f); var blk = MeshKit.Lit(new Color(0.035f, 0.037f, 0.04f), 0.25f);
-            Quaternion face = Quaternion.LookRotation(f.Fwd3);
-            const float hy = 4.75f, arm = 5.2f;
-            Pole(f.W(poleX, 0f), 5.7f, 0.095f, pm, "신호등 지주");
-            MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(f.W(poleX, 0f), 0.15f), new Vector3(0.42f, 0.15f, 0.42f), pm);
-            float tip = -1.0f;
-            MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(f.W((poleX + tip) * 0.5f, 0f), arm), new Vector3(0.11f, (poleX - tip) * 0.5f, 0.11f), pm, face * Quaternion.Euler(0, 0, 90));
-            foreach (float bx in new[] { -0.65f, 0.45f }) MeshTools.Box(root, Geo.To3(f.W(bx, 0f), arm - 0.1f), new Vector3(0.06f, 0.3f, 0.06f), 0.01f, pm, face);
-            MeshTools.Box(root, Geo.To3(f.W(-0.1f, -0.06f), hy), new Vector3(1.72f, 0.46f, 0.2f), 0.06f, blk, face);
-            MeshTools.Box(root, Geo.To3(f.W(-0.1f, 0.05f), hy), new Vector3(1.92f, 0.64f, 0.02f), 0.008f, blk, face); // 배면판
-            var hood = MeshTools.Lathe(new[] { V(0f, 0.185f), V(0.24f, 0.185f), V(0.24f, 0.173f), V(0f, 0.173f) }, 20);
+            SignalMeshes();
+            var pm = MeshKit.Lit(new Color(0.56f, 0.58f, 0.59f), 0.4f); var blk = MeshKit.Lit(new Color(0.03f, 0.031f, 0.034f), 0.35f); var bolt = MeshKit.Lit(new Color(0.35f, 0.36f, 0.37f), 0.5f);
+            Quaternion face = Quaternion.LookRotation(f.Fwd3); Vector3 rt = face * Vector3.right;
+            const float hy = 4.78f, arm = 5.25f; Vector3 pole = Geo.To3(f.W(poleX, 0f), 0f);
+            // 기둥: 아래가 굵은 강관, 바닥판과 볼트, 점검구, 꼭대기 덮개
+            C.AddPole(f.W(poleX, 0f), 0.11f, "신호등 지주"); System.Action<float, float, float> tube = (y0, y1, r) => MeshKit.Prim(PrimitiveType.Cylinder, root, pole + Vector3.up * (y0 + y1) * 0.5f, new Vector3(r * 2f, (y1 - y0) * 0.5f, r * 2f), pm);
+            tube(0f, 1.3f, 0.115f); tube(1.3f, 5.75f, 0.092f); tube(1.26f, 1.36f, 0.122f); tube(5.75f, 5.80f, 0.105f);
+            MeshTools.Box(root, pole + Vector3.up * 0.03f, new Vector3(0.46f, 0.05f, 0.46f), 0.01f, pm, face); MeshTools.Box(root, pole + Vector3.up * 0.75f - f.Fwd3 * 0.11f, new Vector3(0.11f, 0.26f, 0.03f), 0.008f, bolt, face);
+            foreach (float a in new[] { -0.17f, 0.17f }) foreach (float b in new[] { -0.17f, 0.17f }) MeshKit.Prim(PrimitiveType.Cylinder, root, pole + rt * a + f.Fwd3 * b + Vector3.up * 0.08f, new Vector3(0.04f, 0.04f, 0.04f), bolt);
+            // 팔: 두 단으로 가늘어지고, 위에서 당김대가 잡아 준다
+            const float tip = -1.15f; float mid = Mathf.Lerp(poleX, tip, 0.45f); Quaternion lie = face * Quaternion.Euler(0, 0, 90);
+            MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(f.W((poleX + mid) * 0.5f, 0f), arm), new Vector3(0.125f, (poleX - mid) * 0.5f, 0.125f), pm, lie); MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(f.W((mid + tip) * 0.5f, 0f), arm), new Vector3(0.095f, (mid - tip) * 0.5f, 0.095f), pm, lie);
+            MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(f.W(poleX, 0f), arm), new Vector3(0.27f, 0.13f, 0.27f), pm);
+            Vector3 s0 = Geo.To3(f.W(poleX, 0f), 5.72f), s1 = Geo.To3(f.W(poleX - 1.5f, 0f), arm + 0.04f); MeshKit.Prim(PrimitiveType.Cylinder, root, (s0 + s1) * 0.5f, new Vector3(0.035f, (s1 - s0).magnitude * 0.5f, 0.035f), pm, Quaternion.FromToRotation(Vector3.up, s1 - s0));
+            foreach (float bx in new[] { -0.64f, 0.44f }) { MeshTools.Box(root, Geo.To3(f.W(bx, 0f), arm - 0.14f), new Vector3(0.05f, 0.28f, 0.05f), 0.008f, pm, face); MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(f.W(bx, 0f), arm), new Vector3(0.135f, 0.04f, 0.135f), bolt, lie); }
+            // 등 네 칸: 칸마다 따로 된 함체
             var lamps = new Renderer[4];
             for (int i = 0; i < 4; i++)
             {
-                Vector2 p = f.W(-0.1f + (-0.6f + i * 0.4f), -0.17f);
-                var disc = MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(p, hy), new Vector3(0.33f, 0.012f, 0.33f), blk, face * Quaternion.Euler(90, 0, 0)).GetComponent<Renderer>();
-                lamps[i] = i == 2 ? MeshTools.Obj("ArrowLamp", root, ArrowLamp(), blk, Geo.To3(p, hy) - f.Fwd3 * 0.02f, face).GetComponent<Renderer>() : disc;
-                MeshTools.Obj("Hood", root, hood, blk, Geo.To3(p, hy), face * Quaternion.Euler(0, 90, 0));
+                Vector3 p = Geo.To3(f.W(-0.1f + (i - 1.5f) * 0.365f, 0f), hy);
+                MeshTools.Box(root, p, new Vector3(0.36f, 0.38f, 0.17f), 0.035f, blk, face); MeshTools.Box(root, p + f.Fwd3 * 0.09f, new Vector3(0.27f, 0.29f, 0.06f), 0.03f, blk, face);
+                var g = MeshTools.Obj(i == 2 ? "ArrowLamp" : "Lamp", root, lensMesh, Lamp(i, false), p - f.Fwd3 * 0.088f, face); lamps[i] = g.GetComponent<Renderer>(); lamps[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                MeshTools.Obj("Visor", root, visorMesh, blk, p - f.Fwd3 * 0.082f, face);
             }
             C.Signal.Add(lamps, axis);
-        }
-
-        static Mesh arrowLamp;
-        static Mesh ArrowLamp()
-        {
-            if (arrowLamp != null) return arrowLamp;
-            arrowLamp = new Mesh { name = "ArrowLamp" };
-            arrowLamp.vertices = new[] { new Vector3(-0.14f, 0, 0), new Vector3(-0.01f, 0.12f, 0), new Vector3(-0.01f, -0.12f, 0), new Vector3(-0.02f, 0.04f, 0), new Vector3(0.13f, 0.04f, 0), new Vector3(0.13f, -0.04f, 0), new Vector3(-0.02f, -0.04f, 0) };
-            arrowLamp.triangles = new[] { 0, 1, 2, 3, 4, 5, 3, 5, 6 }; // 운전자 쪽(-Z)에서 보이는 방향
-            arrowLamp.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.back };
-            arrowLamp.RecalculateBounds(); return arrowLamp;
         }
     }
 }

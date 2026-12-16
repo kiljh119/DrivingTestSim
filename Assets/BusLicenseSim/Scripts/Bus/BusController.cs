@@ -159,7 +159,7 @@ namespace BusSim
         public void ResetTo(Pose p, bool engineOn, bool belt, float air)
         {
             Pos = p.P; Heading = p.H; Speed = 0f;
-            SteerWheelDeg = 0f; steerRate = 0f; Throttle = BrakePedal = ClutchPedal = 0f; BrakeApplied = 0f;
+            SteerWheelDeg = 0f; steerRate = 0f; mousePend = 0f; keyHold = 0f; pendingGear = None; Throttle = BrakePedal = ClutchPedal = 0f; BrakeApplied = 0f;
             Gear = 0; AutoSlot = 0; // 자동은 P, 수동은 N
             EngineOn = engineOn; EngineRadS = engineOn ? Spec.IdleRpm / RadToRpm : 0f;
             AirBar = Spec.HasAirBrake ? air : 8f;
@@ -225,9 +225,38 @@ namespace BusSim
             SteerWheelDeg = Mathf.Clamp(SteerWheelDeg + steerRate * dt, -Spec.SteeringLock, Spec.SteeringLock);
         }
 
+        float mousePend;                // 마우스로 돌리라고 한 각도 중 아직 못 돌린 만큼
+        float keyHold;                  // 핸들 키를 누르고 있은 시간
+        const int None = -99;
+        int pendingGear = None;         // 자동 클러치가 다 밟히면 넣을 기어
+
+        bool AutoClutch { get { return Options.AutoClutch && !Spec.AutoTransmission; } }
+
+        /// <summary>마우스 핸들: 움직인 만큼 감고, 멈추면 그 각도를 잡고 있는다(손이 핸들 위에 있는 것과 같다).</summary>
+        void MouseWheel(float dt)
+        {
+            steerRate = 0f;
+            if (!GameInput.RightMouse()) mousePend += GameInput.MouseDelta().x * 9f * Options.SteerScale;
+            float step = Mathf.Clamp(mousePend, -900f * dt, 900f * dt), was = SteerWheelDeg;
+            SteerWheelDeg = Mathf.Clamp(was + step, -Spec.SteeringLock, Spec.SteeringLock); mousePend -= step;
+            if (SteerWheelDeg != was + step) mousePend = 0f;
+        }
+
+        /// <summary>자동 클러치: 변속할 때와 엔진이 꺼질 만큼 느릴 때 밟고, 출발할 때는 회전수를 보며 반클러치를 쓴다.</summary>
+        void RunAutoClutch(float dt)
+        {
+            float goal, idle = Spec.IdleRpm, sync = Mathf.Abs(Speed / Spec.TireRadius * GearRatio(Gear) * Spec.FinalDrive) * RadToRpm;
+            if (pendingGear != None) goal = 1f;
+            else if (Gear == 0 || sync > idle * 1.08f) goal = 0f;
+            else if (Throttle < 0.04f || BrakePedal > 0.1f) goal = 1f;
+            else goal = Mathf.Lerp(0.64f, 0.46f, sync / idle) - Throttle * 0.06f + Mathf.Clamp01((idle * 0.97f - Rpm) / idle * 2.5f) * 0.3f;
+            ClutchPedal = Mathf.MoveTowards(ClutchPedal, goal, (goal > ClutchPedal ? 7f : ClutchPedal > 0.7f ? 3f : 0.8f) * dt);
+            if (pendingGear != None && ClutchPedal >= 0.8f) { int g = pendingGear; pendingGear = None; TryShift(g); }
+        }
+
         public void HandleInput(float dt)
         {
-            if (!InputEnabled) { Throttle = 0f; return; }
+            if (!InputEnabled) { Throttle = 0f; mousePend = 0f; return; }
 
             bool acc = GameInput.Held(K.W) || GameInput.Held(K.Up);
             bool brk = GameInput.Held(K.S) || GameInput.Held(K.Down);
@@ -242,6 +271,7 @@ namespace BusSim
                 ClutchPedal = 0f;
                 ClutchHold = false;
             }
+            else if (AutoClutch && !GameInput.Held(K.LShift) && !GamePad.Held(Pad.LB)) { ClutchHold = false; RunAutoClutch(dt); } // 직접 밟으면 사람이 우선
             else
             {
                 // 클러치: Shift 누르면 빠르게 밟힘, 떼면 천천히 올라옴(반클러치 구간은 더 천천히), Ctrl = 현재 위치 고정
@@ -264,12 +294,18 @@ namespace BusSim
             if (GameInput.Held(K.A) || GameInput.Held(K.Left)) steerIn -= 1f;
             if (GameInput.Held(K.D) || GameInput.Held(K.Right)) steerIn += 1f;
             if (PhoneDash.Steering || grip) steerRate = 0f;
+            keyHold = steerIn == 0f ? 0f : keyHold + dt;
             if (PhoneDash.Steering) SteerWheelDeg = Mathf.MoveTowards(SteerWheelDeg, Mathf.Clamp(PhoneDash.SteerDeg, -Spec.SteeringLock, Spec.SteeringLock), 1200f * dt);
             else if (GamePad.Held(Pad.L3)) { steerRate = 0f; SteerWheelDeg = Mathf.MoveTowards(SteerWheelDeg, 0f, Mathf.Min(480f, 30f + Mathf.Abs(SteerWheelDeg) * 5f) * dt); }
             else if (pad.LX != 0f && steerIn == 0f)
                 StickWheel(pad.LX, dt);
             else if (steerIn != 0f)
-                TurnWheel(steerIn * 420f, dt);
+            {
+                // 짧게 누르면 조금씩, 계속 누르면 빨리 감긴다. 속도가 나면 덜 감긴다(키보드는 조금만 누르기가 안 되므로).
+                mousePend = 0f;
+                TurnWheel(steerIn * Mathf.Lerp(150f, 470f, keyHold / 0.45f) * Mathf.Lerp(1f, 0.55f, (SpeedKmh - 15f) / 25f) * Options.SteerScale, dt);
+            }
+            else if (Options.MouseSteer && !GamePad.Active) { if (!grip) MouseWheel(dt); }
             else if (!grip) ReleaseWheel(dt);
 
             // 기어 변속
@@ -282,7 +318,7 @@ namespace BusSim
                 if (GameInput.Down(K.R)) TryAutoSlot(1); // R
                 if (GameInput.Down(K.N) || GameInput.Down(K.D0)) TryAutoSlot(2); // N
                 if (GameInput.Down(K.D1) || GameInput.Down(K.D2) || GameInput.Down(K.D3) || GameInput.Down(K.D4)) TryAutoSlot(3); // D
-                if (GamePad.Pressed(Pad.Up)) TryAutoSlot(Mathf.Clamp(AutoSlot + 1, 0, 3));
+                if (GamePad.Pressed(Pad.Up) || GameInput.Down(K.F)) TryAutoSlot(Mathf.Clamp(AutoSlot + 1, 0, 3));
                 if (GamePad.Pressed(Pad.Down)) TryAutoSlot(Mathf.Clamp(AutoSlot - 1, 0, 3));
             }
             else
@@ -296,8 +332,8 @@ namespace BusSim
                 if (GameInput.Down(K.R)) TryShift(-1);
                 if (GameInput.Down(K.N) || GameInput.Down(K.D0)) TryShift(0);
 
-                if (GamePad.Pressed(Pad.Up)) StepGear(1);
-                if (GamePad.Pressed(Pad.Down)) StepGear(-1);
+                if (GamePad.Pressed(Pad.Up) || GameInput.Down(K.F)) StepGear(1);
+                if (GamePad.Pressed(Pad.Down) || GameInput.Down(K.Z)) StepGear(-1);
             }
 
             // 패드 RB 조합: RB + X(전조등), RB + Y(상향등), RB + A(와이퍼) — 기존 X/Y/A/B 주행 조작과 겹치지 않음
@@ -324,9 +360,10 @@ namespace BusSim
             }
 
             if (GameInput.Down(K.I) || PhoneDash.Take("ign") || (!padFn && GamePad.Pressed(Pad.West))) ToggleIgnition();
-            if (GameInput.Down(K.P) || PhoneDash.Take("park") || (!padFn && GamePad.Pressed(Pad.South))) ToggleParking();
+            if (GameInput.Down(K.P) || (GameInput.Down(K.Space) && !GameInput.Taken(K.Space)) || PhoneDash.Take("park") || (!padFn && GamePad.Pressed(Pad.South))) ToggleParking();
             if (GameInput.Down(K.Q) || PhoneDash.Take("left") || GamePad.Pressed(Pad.Left)) { LeftSignal = !LeftSignal; RightSignal = false; steerPeak = 0f; }
             if (GameInput.Down(K.E) || PhoneDash.Take("right") || GamePad.Pressed(Pad.Right)) { RightSignal = !RightSignal; LeftSignal = false; steerPeak = 0f; }
+            if (GameInput.Down(K.T)) { Options.MouseSteer = !Options.MouseSteer; mousePend = 0f; Msg(Options.MouseSteer ? "마우스 핸들 켜짐 — 마우스를 좌우로 움직여 돌립니다" : "마우스 핸들 꺼짐"); }
             if (GameInput.Down(K.H) || PhoneDash.Take("haz") || (!padFn && GamePad.Pressed(Pad.East))) Hazard = !Hazard;
             if (GameInput.Down(K.B) || PhoneDash.Take("belt") || (!padFn && GamePad.Pressed(Pad.North))) { Belt = !Belt; Msg(Belt ? "안전벨트 착용" : "안전벨트 해제"); }
             if (Spec.HasExhaustBrake && (GameInput.Down(K.X) || PhoneDash.Take("exh"))) { ExhaustBrake = !ExhaustBrake; Msg(ExhaustBrake ? "배기브레이크 ON" : "배기브레이크 OFF"); }
@@ -344,7 +381,7 @@ namespace BusSim
         }
 
         /// <summary>패드 십자키 변속: R - N - 1 - 2 … MaxGear 순서로 한 칸씩.</summary>
-        public void StepGear(int d) { TryShift(Mathf.Clamp(Gear + d, -1, Spec.MaxGear)); }
+        public void StepGear(int d) { TryShift(Mathf.Clamp((pendingGear != None ? pendingGear : Gear) + d, -1, Spec.MaxGear)); }
 
         public void TryAutoSlot(int slot)
         {
@@ -353,7 +390,7 @@ namespace BusSim
             bool needBrake = (AutoSlot == 0 || slot == 0 || slot == 1 || AutoSlot == 1);
             if (needBrake && BrakePedal < 0.25f)
             {
-                Msg("브레이크(" + (GamePad.Active ? GamePad.LT : "S/↓") + ")를 밟고 변속 레버를 움직이세요");
+                Msg("브레이크(" + (GamePad.Active ? GamePad.LT : GameInput.Name(K.S) + " 또는 ↓") + ")를 밟고 변속 레버를 움직이세요");
                 return;
             }
             if ((slot == 0 || slot == 1) && Speed > 0.6f) { Msg("완전히 정지한 뒤 " + (slot == 0 ? "P" : "R") + "단으로 변속하세요"); return; }
@@ -383,10 +420,11 @@ namespace BusSim
                 return;
             }
             if (g > Spec.MaxGear) g = Spec.MaxGear;
-            if (g == Gear) return;
+            if (g == Gear) { pendingGear = None; return; }
             if (ClutchPedal < 0.8f)
             {
-                Msg("기어 갈림! 클러치(" + (GamePad.Active ? GamePad.LB : "Shift") + ")를 끝까지 밟고 변속하세요");
+                if (AutoClutch) { pendingGear = g; return; }
+                Msg("기어 갈림! 클러치(" + (GamePad.Active ? GamePad.LB : GameInput.Name(K.LShift)) + ")를 끝까지 밟고 변속하세요");
                 if (Sfx != null) Sfx.Grind();
                 Haptics.Kick(0.2f, 0.85f, 0.35f);
                 return;

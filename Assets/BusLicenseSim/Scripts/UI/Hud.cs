@@ -1,101 +1,109 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BusSim
 {
-    /// <summary>IMGUI 화면: 면허 선택 메뉴, 계기판(수동·자동·에어/유압 대응), 채점판, 미러, 결과, 조작법. 기준 해상도 높이 900.</summary>
+    /// <summary>
+    /// 화면: 응시표 모양의 메뉴, 주행 중 표시, 결과표, 조작법, 설정. 기준 해상도 높이 900.
+    /// 모양의 바탕은 시험장에서 보는 것들이다: 종이 서식(괘선·체크·붉은 도장), 파란 도로 안내표지, 시험차의 노란색.
+    /// </summary>
     public class Hud
     {
         readonly SimRoot r;
-        bool init;
-        GUIStyle body, small, big, huge, title, btn, btnSel, center, centerBig, label, btnS, flash;
-        Texture2D tPanel, tPanelDark, tBar, tFillG, tFillA, tFillR, tFillB, tOff, tRing, tWhite;
-        float W;
+        float W, RefH = 900f;
         const float MinW = 1340f;
-        float RefH = 900f;
+
+        static Color Rgb(int v, float a = 1f) { return new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f, a); }
+        static readonly Color Paper = Rgb(0xF3F0E6), Ink = Rgb(0x1E1D1A), Soft = Rgb(0x6A665B), Rule = Rgb(0xB9B3A2), Mark = Rgb(0xFFDF5E), Red = Rgb(0xC3301C), Sign = Rgb(0x0B4EA2), Night = Rgb(0x17181A), Green = Rgb(0x2C9A4B), Amber = Rgb(0xF0A21A), Faint = Rgb(0xE6E1D2);
 
         public Hud(SimRoot root) { r = root; }
 
-        GUIStyle Style(GUIStyle baseStyle, int size, FontStyle fs, TextAnchor anchor, Color c)
+        // ───────────────── 그리기 도우미 ─────────────────
+        static void Fill(Rect rc, Color c) { if (Event.current.type != EventType.Repaint) return; var o = GUI.color; GUI.color = c; GUI.DrawTexture(rc, Texture2D.whiteTexture); GUI.color = o; }
+        static void Frame(Rect rc, float t, Color c) { Fill(new Rect(rc.x, rc.y, rc.width, t), c); Fill(new Rect(rc.x, rc.yMax - t, rc.width, t), c); Fill(new Rect(rc.x, rc.y, t, rc.height), c); Fill(new Rect(rc.xMax - t, rc.y, t, rc.height), c); }
+        static void HLine(float x, float y, float w, Color c, float t = 1f) { Fill(new Rect(x, y, w, t), c); }
+        static void VLine(float x, float y, float h, Color c, float t = 1f) { Fill(new Rect(x, y, t, h), c); }
+        void Sheet(Rect rc) { Fill(new Rect(rc.x + 3, rc.y + 4, rc.width, rc.height), new Color(0, 0, 0, 0.28f)); Fill(rc, Paper); }
+
+        readonly Dictionary<int, GUIStyle> styles = new Dictionary<int, GUIStyle>();
+        GUIStyle St(int size, TextAnchor a, bool bold, bool wrap)
         {
-            var s = new GUIStyle(baseStyle);
-            if (MeshKit.Font != null) s.font = MeshKit.Font;
-            s.fontSize = size;
-            s.fontStyle = fs;
-            s.alignment = anchor;
-            s.wordWrap = true;
-            s.richText = true;
-            s.clipping = TextClipping.Overflow;
-            s.normal.textColor = c;
-            return s;
+            int key = size * 64 + (int)a * 4 + (bold ? 2 : 0) + (wrap ? 1 : 0); GUIStyle s;
+            if (styles.TryGetValue(key, out s)) return s;
+            s = new GUIStyle { font = MeshKit.Font, fontSize = size, alignment = a, fontStyle = bold ? FontStyle.Bold : FontStyle.Normal, wordWrap = wrap, richText = true, clipping = TextClipping.Overflow }; s.normal.textColor = Color.white;
+            styles[key] = s; return s;
         }
+        void Txt(Rect rc, string t, int size, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false, bool wrap = false) { var o = GUI.contentColor; GUI.contentColor = c; GUI.Label(rc, t, St(size, a, bold, wrap)); GUI.contentColor = o; }
+        float Tall(string t, int size, float w, bool bold = false) { return St(size, TextAnchor.UpperLeft, bold, true).CalcHeight(new GUIContent(t), w); }
+        float Wide(string t, int size, bool bold = false) { return St(size, TextAnchor.UpperLeft, bold, false).CalcSize(new GUIContent(t)).x; }
 
-        void Init()
+        static readonly Dictionary<string, Texture2D> art = new Dictionary<string, Texture2D>();
+        /// <summary>꺾인 선으로 그리는 흰 그림(알파). 색은 GUI.color 로 입힌다.</summary>
+        static Texture2D Art(string key, float width, params float[][] lines)
         {
-            init = true;
-            body = Style(GUI.skin.label, 17, FontStyle.Normal, TextAnchor.UpperLeft, Color.white);
-            small = Style(GUI.skin.label, 14, FontStyle.Normal, TextAnchor.UpperLeft, new Color(0.85f, 0.88f, 0.9f));
-            label = Style(GUI.skin.label, 14, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
-            big = Style(GUI.skin.label, 25, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
-            huge = Style(GUI.skin.label, 60, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
-            title = Style(GUI.skin.label, 32, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
-            center = Style(GUI.skin.label, 17, FontStyle.Normal, TextAnchor.MiddleCenter, Color.white);
-            centerBig = Style(GUI.skin.label, 28, FontStyle.Bold, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.3f));
-            flash = Style(GUI.skin.label, 20, FontStyle.Bold, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.3f));
-            btn = Style(GUI.skin.button, 18, FontStyle.Bold, TextAnchor.MiddleCenter, Color.white);
-            btn.hover.textColor = new Color(1f, 0.9f, 0.4f);
-            btnS = new GUIStyle(btn); btnS.fontSize = 15;
-            btnSel = new GUIStyle(btnS);
-            btnSel.normal.textColor = new Color(0.55f, 1f, 0.72f);
-            btnSel.hover.textColor = new Color(0.75f, 1f, 0.85f);
-
-            tPanel = MeshKit.Tex(new Color(0f, 0f, 0f, 0.55f));
-            tPanelDark = MeshKit.Tex(new Color(0.05f, 0.06f, 0.08f, 0.92f));
-            tBar = MeshKit.Tex(new Color(1f, 1f, 1f, 0.15f));
-            tFillG = MeshKit.Tex(new Color(0.2f, 0.85f, 0.4f, 0.95f));
-            tFillA = MeshKit.Tex(new Color(1f, 0.65f, 0.1f, 0.95f));
-            tFillR = MeshKit.Tex(new Color(0.95f, 0.2f, 0.15f, 0.95f));
-            tFillB = MeshKit.Tex(new Color(0.25f, 0.55f, 1f, 0.95f));
-            tOff = MeshKit.Tex(new Color(1f, 1f, 1f, 0.08f));
-            tWhite = MeshKit.Tex(Color.white);
-            tRing = MakeRing(128);
-        }
-
-        static Texture2D MakeRing(int n)
-        {
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
-            float c = (n - 1) * 0.5f;
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
+            Texture2D t; if (art.TryGetValue(key, out t) && t != null) return t;
+            t = MeshTools.MakeTex(128, 128, (u, v) =>
+            {
+                float d = 9f; var p = new Vector2(u, v);
+                foreach (var l in lines) for (int i = 2; i < l.Length; i += 2)
                 {
-                    float dx = x - c, dy = y - c;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy) / c;
-                    bool ring = d > 0.78f && d < 0.98f;
-                    bool spoke = (Mathf.Abs(dx) < n * 0.035f && dy > 0 && d < 0.8f) || (Mathf.Abs(dy) < n * 0.03f && d < 0.8f && d > 0.0f);
-                    bool hub = d < 0.22f;
-                    bool mark = Mathf.Abs(dx) < n * 0.05f && dy > 0 && d > 0.76f && d < 1.0f;
-                    Color col = new Color(0, 0, 0, 0);
-                    if (ring || spoke || hub) col = new Color(0.85f, 0.87f, 0.9f, 0.95f);
-                    if (mark) col = new Color(1f, 0.55f, 0.1f, 1f);
-                    t.SetPixel(x, y, col);
+                    Vector2 a = new Vector2(l[i - 2], l[i - 1]), e = new Vector2(l[i], l[i + 1]) - a; float q = Mathf.Clamp01(Vector2.Dot(p - a, e) / Mathf.Max(1e-6f, e.sqrMagnitude)); d = Mathf.Min(d, (p - a - e * q).magnitude);
                 }
-            t.Apply();
-            return t;
+                return new Color(1, 1, 1, Mathf.Clamp01((width * 0.5f - d) * 70f + 0.5f));
+            }, false);
+            art[key] = t; return t;
+        }
+        static Texture2D ArrowArt(int dir)
+        {
+            if (dir == 0) return Art("a0", 0.13f, new[] { .5f, .1f, .5f, .86f }, new[] { .24f, .62f, .5f, .88f, .76f, .62f });
+            return dir < 0 ? Art("a-", 0.13f, new[] { .74f, .1f, .74f, .62f, .2f, .62f }, new[] { .40f, .40f, .18f, .62f, .40f, .84f }) : Art("a+", 0.13f, new[] { .26f, .1f, .26f, .62f, .8f, .62f }, new[] { .60f, .40f, .82f, .62f, .60f, .84f });
+        }
+        static Texture2D CheckArt { get { return Art("chk", 0.13f, new[] { .10f, .52f, .36f, .18f, .92f, .92f }); } }
+        static Texture2D Tri(bool left) { return left ? Art("tl", 0.30f, new[] { .62f, .24f, .30f, .5f, .62f, .76f, .62f, .24f }, new[] { .6f, .5f, .86f, .5f }) : Art("tr", 0.30f, new[] { .38f, .24f, .70f, .5f, .38f, .76f, .38f, .24f }, new[] { .4f, .5f, .14f, .5f }); }
+        static void Pic(Rect rc, Texture t, Color c) { if (Event.current.type != EventType.Repaint) return; var o = GUI.color; GUI.color = c; GUI.DrawTexture(rc, t); GUI.color = o; }
+
+        static Texture2D ring;
+        static Texture2D Ring
+        {
+            get
+            {
+                if (ring != null) return ring;
+                return ring = MeshTools.MakeTex(160, 160, (u, v) =>
+                {
+                    float x = u * 2 - 1, y = v * 2 - 1, d = Mathf.Sqrt(x * x + y * y), a = 0f;
+                    a = Mathf.Max(a, Mathf.Clamp01((0.10f - Mathf.Abs(d - 0.87f)) * 60f)); if (d < 0.86f) { a = Mathf.Max(a, Mathf.Clamp01((0.055f - Mathf.Abs(y)) * 60f)); if (y < 0) a = Mathf.Max(a, Mathf.Clamp01((0.06f - Mathf.Abs(x)) * 60f)); }
+                    a = Mathf.Max(a, Mathf.Clamp01((0.23f - d) * 60f));
+                    bool top = y > 0.74f && Mathf.Abs(x) < 0.09f; return top ? new Color(1f, 0.64f, 0.1f, a) : new Color(1, 1, 1, a);
+                }, false);
+            }
+        }
+        static Texture2D stamp;
+        /// <summary>고무도장: 이중 네모 테두리, 잉크가 고르지 않게 묻은 자국.</summary>
+        static Texture2D StampArt
+        {
+            get
+            {
+                if (stamp != null) return stamp;
+                return stamp = MeshTools.MakeTex(512, 256, (u, v) =>
+                {
+                    float x = Mathf.Min(u, 1 - u) * 2f, y = Mathf.Min(v, 1 - v), d = Mathf.Min(x, y), n = MeshTools.Noise(u, v, 40, 5) * 0.6f + MeshTools.Noise(u, v, 130, 6) * 0.4f;
+                    float a = d > 0.02f && d < 0.055f || d > 0.075f && d < 0.088f ? 1f : 0f; return new Color(1, 1, 1, a * Mathf.Clamp01(1.35f - n * 0.9f));
+                }, false);
+            }
         }
 
-        // ── 패드 메뉴 이동 ──
-        readonly System.Collections.Generic.List<Rect> rects = new System.Collections.Generic.List<Rect>(), drawn = new System.Collections.Generic.List<Rect>();
-        int sel;
-        bool confirm, stickHeld, btnEnabled = true;
-        object screenKey;
+        // ───────────────── 패드로 고르기 ─────────────────
+        readonly List<Rect> rects = new List<Rect>(), drawn = new List<Rect>();
+        int sel; bool confirm, stickHeld, btnEnabled = true; object screenKey;
 
         public void Navigate()
         {
             confirm = false;
-            object key = r.ShowPhone ? (object)"phone" : r.St;
+            object key = r.ShowSettings ? (object)"set" : r.ShowPhone ? (object)"phone" : r.St;
             if (!Equals(key, screenKey))
             {
                 screenKey = key;
-                sel = r.St == SimRoot.State.Menu && !r.ShowPhone ? 5 : 0; // 메뉴 진입 시 기본 포커스 = '실전 시험'(위로 가면 면허 선택, 아래로 가면 과제 연습)
+                sel = r.St == SimRoot.State.Menu && !r.ShowPhone && !r.ShowSettings ? 5 : 0; // 메뉴에서는 '시험 시작'이 먼저 골라져 있다(위 = 종목, 오른쪽 = 과제 연습)
                 rects.Clear();
                 return;
             }
@@ -112,566 +120,382 @@ namespace BusSim
                 int best = -1; float bd = float.MaxValue;
                 for (int i = 0; i < rects.Count; i++)
                 {
-                    Vector2 v = rects[i].center - rects[sel].center;
-                    float along = Vector2.Dot(v, d), side = Mathf.Abs(v.x * d.y - v.y * d.x);
-                    if (along > 5f && along + side * 2f < bd) { bd = along + side * 2f; best = i; }
+                    // 버튼 크기가 제각각이라 가장자리 사이의 거리로 잰다
+                    Rect a = rects[sel], b = rects[i]; Vector2 v = b.center - a.center;
+                    float along = Vector2.Dot(v, d), side = d.x != 0 ? Mathf.Max(0f, Mathf.Max(b.yMin - a.yMax, a.yMin - b.yMax)) + Mathf.Abs(v.y) * 0.2f : Mathf.Max(0f, Mathf.Max(b.xMin - a.xMax, a.xMin - b.xMax)) + Mathf.Abs(v.x) * 0.2f;
+                    if (i != sel && along > 5f && along + side * 4f < bd) { bd = along + side * 4f; best = i; }
                 }
                 if (best >= 0) sel = best;
             }
             if (GamePad.Pressed(Pad.South)) confirm = true;
         }
 
-        bool Btn(Rect rc, string text, GUIStyle st, bool activeTab = false)
+        /// <summary>누를 수 있는 자리. 모양은 부르는 쪽에서 그리고, 여기서는 형광펜 강조(마우스가 올라갔거나 패드로 고른 것)만 알려 준다.</summary>
+        bool Hit(Rect rc, out bool hot)
         {
-            bool rep = Event.current.type == EventType.Repaint;
-            int i = drawn.Count;
-            if (rep) drawn.Add(rc);
-            if (rep && activeTab) GUI.DrawTexture(new Rect(rc.x - 2, rc.y - 2, rc.width + 4, rc.height + 4), tFillB);
-            bool on = rep && i == sel && GamePad.Active && btnEnabled;
-            if (on) GUI.DrawTexture(new Rect(rc.x - 4, rc.y - 4, rc.width + 8, rc.height + 8), tFillA);
-            bool hit = GUI.Button(rc, text, st) && btnEnabled;
-            if (on && confirm) { confirm = false; return true; }
+            bool rep = Event.current.type == EventType.Repaint; int i = drawn.Count; if (rep) drawn.Add(rc);
+            bool on = i == sel && GamePad.Active && btnEnabled; hot = rep && (on || (btnEnabled && !GamePad.Active && rc.Contains(Event.current.mousePosition)));
+            bool hit = GUI.Button(rc, GUIContent.none, GUIStyle.none) && btnEnabled;
+            if (rep && on && confirm) { confirm = false; return true; }
             return hit;
         }
 
-        void Panel(Rect rc) { GUI.DrawTexture(rc, tPanel); }
-
-        void Bar(Rect rc, float v, Texture2D fill)
+        /// <summary>먹색 단추(주된 동작).</summary>
+        bool Solid(Rect rc, string t, int size = 22)
         {
-            GUI.DrawTexture(rc, tBar);
-            var f = rc;
-            f.width = rc.width * Mathf.Clamp01(v);
-            GUI.DrawTexture(f, fill);
+            bool hot, hit = Hit(rc, out hot); Fill(rc, hot ? Mark : Ink); if (hot) Frame(rc, 2, Ink); Txt(rc, t, size, hot ? Ink : Paper, TextAnchor.MiddleCenter, true); return hit;
+        }
+        /// <summary>괘선 칸 단추.</summary>
+        bool Cell(Rect rc, string t, bool on = false, int size = 16)
+        {
+            bool hot, hit = Hit(rc, out hot); if (hot) Fill(rc, Mark); else if (on) Fill(rc, Ink); Frame(rc, 1, Ink); Txt(rc, t, size, on && !hot ? Paper : Ink, TextAnchor.MiddleCenter, on); return hit;
         }
 
-        void VBar(Rect rc, float v, Texture2D fill, string name)
-        {
-            GUI.DrawTexture(rc, tBar);
-            var f = rc;
-            f.height = rc.height * Mathf.Clamp01(v);
-            f.y = rc.yMax - f.height;
-            GUI.DrawTexture(f, fill);
-            GUI.Label(new Rect(rc.x - 18, rc.yMax + 2, rc.width + 36, 20), name, label);
-        }
-
-        void Lamp(Rect rc, string text, bool on, Texture2D onTex)
-        {
-            GUI.DrawTexture(rc, on ? onTex : tOff);
-            GUI.Label(rc, text, label);
-        }
-
-        static string Clock(float t)
-        {
-            int s = Mathf.Max(0, Mathf.FloorToInt(t));
-            return (s / 60).ToString("00") + ":" + (s % 60).ToString("00");
-        }
+        static string Clock(float t) { int s = Mathf.Max(0, Mathf.FloorToInt(t)); return (s / 60).ToString("00") + ":" + (s % 60).ToString("00"); }
 
         public void Draw()
         {
-            if (!init) Init();
             float scale = Mathf.Max(0.05f, Mathf.Min(Screen.height / 900f, Screen.width / MinW));
-            W = Screen.width / scale;
-            RefH = Screen.height / scale;
+            W = Screen.width / scale; RefH = Screen.height / scale;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-
             bool repaint = Event.current.type == EventType.Repaint;
             if (repaint) drawn.Clear();
             btnEnabled = !r.ShowHelp;
-            switch (r.St)
-            {
-                case SimRoot.State.Paused: DrawDriving(); DrawPause(); break;
-                case SimRoot.State.Menu: if (r.ShowPhone) DrawPhone(); else DrawMenu(); break;
-                case SimRoot.State.Driving: DrawDriving(); break;
-                case SimRoot.State.Result: DrawDriving(); DrawResult(); break;
-            }
+            if (r.St != SimRoot.State.Menu) DrawDriving();
+            if (r.ShowSettings && r.St != SimRoot.State.Driving) DrawSettings();
+            else if (r.St == SimRoot.State.Paused) DrawPause();
+            else if (r.St == SimRoot.State.Menu) { if (r.ShowPhone) DrawPhone(); else DrawMenu(); }
+            else if (r.St == SimRoot.State.Result) DrawResult();
             if (repaint) { rects.Clear(); rects.AddRange(drawn); }
             if (r.ShowHelp) DrawHelp();
         }
 
-        void DrawPause()
-        {
-            float w = 420, h = 340;
-            var rc = new Rect((W - w) * 0.5f, (RefH - h) * 0.5f - 40, w, h);
-            GUI.DrawTexture(rc, tPanelDark);
-            GUI.Label(new Rect(rc.x, rc.y + 16, w, 44), "일시정지", title);
-            if (Btn(new Rect(rc.x + 50, rc.y + 76, w - 100, 50), "계속하기", btn)) r.Resume();
-            else if (Btn(new Rect(rc.x + 50, rc.y + 138, w - 100, 50), r.ExamMode ? "시험 처음부터 다시" : "현재 과제 다시", btn)) r.Retry();
-            else if (Btn(new Rect(rc.x + 50, rc.y + 200, w - 100, 50), "조작법 보기", btn)) r.ShowHelp = true;
-            else if (Btn(new Rect(rc.x + 50, rc.y + 262, w - 100, 50), "메뉴로 나가기", btn)) r.GoMenu();
-        }
+        // ───────────────── 메뉴: 응시표 ─────────────────
+        static readonly LicenseKind[] AllLicenses = { LicenseKind.Class1Large, LicenseKind.Class1Manual, LicenseKind.Class1Auto, LicenseKind.Class2Manual, LicenseKind.Class2Auto };
+        static readonly string[] CarOf = { "대형버스, 수동 6단", "1톤 트럭, 수동 5단", "1톤 트럭, 자동", "승용차, 수동 5단", "승용차, 자동" };
 
-        /// <summary>안내문 속 키 이름을 패드 버튼 이름으로 바꾼다(패드를 쓰고 있을 때만).</summary>
-        static string Keys(string s)
-        {
-            if (!GamePad.Active) return s;
-            string fnL = GamePad.RB + "+" + GamePad.West;
-            string fnK = GamePad.RB + "+" + GamePad.North;
-            string fnJ = GamePad.RB + "+" + GamePad.South;
-            return s.Replace("시동(I)", "시동(" + GamePad.West + ")").Replace("벨트(B)", "벨트(" + GamePad.North + ")")
-                .Replace("안전벨트(B)", "안전벨트(" + GamePad.North + ")")
-                .Replace("(Shift)", "(" + GamePad.LB + ")").Replace("클러치(Shift)", "클러치(" + GamePad.LB + ")")
-                .Replace("브레이크(S)", "브레이크(" + GamePad.LT + ")")
-                .Replace("2단(2)", "2단(십자키 ↑ 두 번)").Replace("1단(1)", "1단(십자키 ↑)")
-                .Replace("D단(1)", "D단(십자키 ↑)").Replace("D(1)", "D(십자키 ↑)").Replace("P(Z)", "P(십자키 ↓)")
-                .Replace("중립(N)", "중립(십자키)").Replace("N(0)", "중립(십자키)")
-                .Replace("깜빡이(Q)", "깜빡이(십자키 ←)").Replace("깜빡이(E)", "깜빡이(십자키 →)")
-                .Replace("방향지시등(Q)", "방향지시등(십자키 ←)").Replace("방향지시등(E)", "방향지시등(십자키 →)")
-                .Replace("깜빡이 켜기(Q)", "깜빡이 켜기(십자키 ←)").Replace("깜빡이 끄기(Q)", "깜빡이 끄기(십자키 ←)")
-                .Replace("깜빡이 켜기(E)", "깜빡이 켜기(십자키 →)").Replace("깜빡이 끄기(E)", "깜빡이 끄기(십자키 →)")
-                .Replace("(Q/E)", "(십자키 ←/→)")
-                .Replace("전조등 켜기(L)", "전조등 켜기(" + fnL + ")").Replace("전조등 끄기(L)", "전조등 끄기(" + fnL + ")").Replace("전조등(L)", "전조등(" + fnL + ")")
-                .Replace("상향등 전환(K)", "상향등 전환(" + fnK + ")").Replace("상향등(K)", "상향등(" + fnK + ")")
-                .Replace("와이퍼 켜기(J)", "와이퍼 켜기(" + fnJ + ")").Replace("와이퍼 끄기(J)", "와이퍼 끄기(" + fnJ + ")").Replace("와이퍼(J)", "와이퍼(" + fnJ + ")")
-                .Replace("브레이크 해제(P)", "브레이크 해제(" + GamePad.South + ")").Replace("주차브레이크(P)", "주차브레이크(" + GamePad.South + ")")
-                .Replace("해제(P)", "해제(" + GamePad.South + ")")
-                .Replace("가속(W)", "가속(" + GamePad.RT + ")").Replace("가속 페달(W)", "가속(" + GamePad.RT + ")")
-                .Replace("비상등(H)", "비상등(" + GamePad.East + ")").Replace("후진(R)", "후진(R단)")
-                .Replace("미착용 (B)", "미착용 (" + GamePad.North + ")").Replace("<b>Enter</b>", "<b>" + GamePad.Start + "</b>")
-                .Replace("(Esc: 메뉴)", "(" + GamePad.Start + " 버튼: 메뉴)");
-        }
-
-        static readonly LicenseKind[] AllLicenses =
-        {
-            LicenseKind.Class1Large,
-            LicenseKind.Class1Manual,
-            LicenseKind.Class1Auto,
-            LicenseKind.Class2Manual,
-            LicenseKind.Class2Auto
-        };
-
-        // ───────────────── 메뉴 ─────────────────
         void DrawMenu()
         {
-            var tasks = r.Course.Tasks;
-            int cols = 3, count = tasks.Count + 1;
-            int rows = (count + cols - 1) / cols;
-            float w = 980, h = Mathf.Max(680f, 360f + rows * 56f + 96f);
-            var rc = new Rect((W - w) * 0.5f, (RefH - h) * 0.5f, w, h);
-            GUI.DrawTexture(rc, tPanelDark);
-
-            GUI.Label(new Rect(rc.x, rc.y + 14, w, 44), LicenseSpec.Title(r.License), title);
-            GUI.Label(new Rect(rc.x + 30, rc.y + 60, w - 60, 48), LicenseSpec.Subtitle(r.License), center);
-
-            // 면허 종별 5개 탭 (버튼 인덱스 0..4)
-            float tw = (w - 80 - 4 * 8) / 5f;
+            var tasks = r.Course.Tasks; int count = tasks.Count + 1; float h = 720f, gap = 22f, w1 = 600f, w2 = 400f, y = (RefH - h) * 0.5f, x = Mathf.Clamp((W - w1 - w2 - gap) * 0.5f, 40f, 72f); // 왼쪽에 붙여 코스가 보이게 한다
+            // ── 왼쪽: 응시표
+            var a = new Rect(x, y, w1, h); Sheet(a); float px = a.x + 34, pw = a.width - 68;
+            Txt(new Rect(px, a.y + 26, pw, 20), "자동차운전면허 장내기능시험 (연습용)", 15, Soft);
+            Txt(new Rect(px, a.y + 46, pw, 52), "응 시 표", 40, Ink, TextAnchor.MiddleLeft, true);
+            Txt(new Rect(px, a.y + 66, pw, 30), r.Bus.Spec.CarNo + "호차", 22, Ink, TextAnchor.MiddleRight, true);
+            HLine(px, a.y + 108, pw, Ink, 2);
+            float ty = a.y + 110; const float rh = 50f;
             for (int i = 0; i < AllLicenses.Length; i++)
             {
-                var lk = AllLicenses[i];
-                bool cur = lk == r.License;
-                var tr = new Rect(rc.x + 40 + i * (tw + 8), rc.y + 116, tw, 44);
-                string txt = (cur ? "● " : "") + LicenseSpec.TabName(lk);
-                if (Btn(tr, txt, cur ? btnSel : btnS, cur)) r.SetLicense(lk);
+                var lk = AllLicenses[i]; bool cur = lk == r.License, hot; var rc = new Rect(px, ty + i * rh, pw, rh); bool hit = Hit(rc, out hot);
+                if (hot) Fill(rc, Mark); else if (cur) Fill(rc, Faint);
+                var bx = new Rect(rc.x + 14, rc.y + 16, 18, 18); Frame(bx, 1.5f, Ink); if (cur) Pic(new Rect(bx.x - 1, bx.y - 9, 28, 28), CheckArt, Red);
+                Txt(new Rect(rc.x + 50, rc.y, 250, rh), LicenseSpec.TabName(lk), 20, Ink, TextAnchor.MiddleLeft, cur);
+                Txt(new Rect(rc.x + 300, rc.y, pw - 314, rh), CarOf[i], 16, cur ? Ink : Soft, TextAnchor.MiddleRight);
+                HLine(px, rc.yMax, pw, Rule); if (hit) r.SetLicense(lk);
             }
-
-            // 실전 시험 시작 (버튼 인덱스 5 = 메뉴 기본 포커스)
-            if (Btn(new Rect(rc.x + 190, rc.y + 174, w - 380, 56), "실전 시험 시작 (전체 코스 · 실격/80점 미만 즉시 종료)", btn))
-                r.StartExam();
-
-            GUI.Label(new Rect(rc.x, rc.y + 242, w, 28), "과제별 연습 (감점·실격은 표시만 되고 계속 주행)", big);
-            float bw = (w - 80 - (cols - 1) * 12) / cols, bh = 46;
+            float iy = ty + rh * 5 + 14; float c3 = pw / 3f; string[] k3 = { "코스 길이", "합격 점수", "과제" }; string[] v3 = { "약 " + Mathf.RoundToInt(r.Course.RouteLength / 10f) * 10 + "m", "80점 이상", tasks.Count + "개, 돌발 1회" };
+            for (int i = 0; i < 3; i++) { Txt(new Rect(px + c3 * i + 2, iy, c3, 20), k3[i], 14, Soft); Txt(new Rect(px + c3 * i + 2, iy + 20, c3, 28), v3[i], 20, Ink, TextAnchor.MiddleLeft, true); if (i > 0) VLine(px + c3 * i - 14, iy + 3, 42, Rule); }
+            if (Solid(new Rect(px, iy + 66, pw, 62), "시험 시작", 25)) r.StartExam();
+            Txt(new Rect(px, iy + 134, pw, 22), "처음부터 끝까지 달립니다. 실격하거나 80점 아래로 내려가면 바로 끝납니다.", 14, Soft);
+            float by = iy + 168; float cw = pw / 3f;
+            if (Cell(new Rect(px, by, cw - 4, 40), "조작법")) r.ShowHelp = true;
+            if (Cell(new Rect(px + cw + 2, by, cw - 4, 40), "설정")) r.ShowSettings = true;
+            int dev = PhoneDash.Devices; if (Cell(new Rect(px + cw * 2 + 4, by, cw - 4, 40), dev > 0 ? "폰 " + dev + "대 연결됨" : "폰을 계기판으로")) { r.ShowPhone = true; PhoneDash.Start(); }
+            if (Cell(new Rect(px, by + 47, cw * 1.5f - 2, 40), Screen.fullScreen ? "창으로 보기" : "전체 화면으로 보기")) r.ToggleFullscreen();
+            if (Cell(new Rect(px + cw * 1.5f + 4, by + 47, cw * 1.5f - 4, 40), "끝내기")) r.Quit();
+            Txt(new Rect(px, a.yMax - 44, pw, 34), GamePad.Connected ? GamePad.Name + (GamePad.Name.Contains("패드") ? "" : " 패드") + " 연결됨. 십자키로 고르고 " + GamePad.South + " 버튼으로 누릅니다." : "시험장마다 코스와 차가 다릅니다. 응시할 시험장의 안내를 먼저 확인하세요.", 13, Soft, TextAnchor.MiddleLeft, false, true);
+            // ── 오른쪽: 과제 목록
+            var b = new Rect(a.xMax + gap, y, w2, Mathf.Min(h, 116f + count * 46f)); Sheet(b); float qx = b.x + 26, qw = b.width - 52;
+            Txt(new Rect(qx, b.y + 26, qw, 34), "과제별 연습", 24, Ink, TextAnchor.MiddleLeft, true); Txt(new Rect(qx, b.y + 60, qw, 40), "감점과 실격을 알려 주기만 하고 계속 달립니다.", 14, Soft, TextAnchor.UpperLeft, false, true);
+            HLine(qx, b.y + 90, qw, Ink, 2); float lh = Mathf.Min(46f, (h - 112f) / count);
             for (int i = 0; i < count; i++)
             {
-                int cx = i % cols, cy = i / cols;
-                var b = new Rect(rc.x + 40 + cx * (bw + 12), rc.y + 278 + cy * (bh + 10), bw, bh);
-                if (Btn(b, (i + 1) + ". " + (i < tasks.Count ? tasks[i].Name : r.Course.Emergency.Name), btnS)) r.StartPractice(i);
+                bool hot; var rc = new Rect(qx, b.y + 92 + i * lh, qw, lh); bool hit = Hit(rc, out hot); if (hot) Fill(rc, Mark);
+                Txt(new Rect(rc.x + 4, rc.y, 30, lh), (i + 1).ToString(), 15, Soft, TextAnchor.MiddleRight); Txt(new Rect(rc.x + 48, rc.y, qw - 50, lh), i < tasks.Count ? tasks[i].Name : r.Course.Emergency.Name, 17, i < tasks.Count ? Ink : Red);
+                HLine(qx, rc.yMax, qw, Rule); if (hit) r.StartPractice(i);
             }
+            if (r.BusMsgT > 0f) Notice(new Vector2(x + (w1 + w2 + gap) * 0.5f, y - 36), r.BusMsg, 17);
+        }
 
-            float by = rc.y + 278 + rows * (bh + 10) + 12;
-            float fw = (w - 80 - 5 * 10) / 6f, fx = rc.x + 40;
-            int dev = PhoneDash.Devices;
-            if (Btn(new Rect(fx, by, fw, 44), GamePad.Active ? "패드 조작법" : "조작법 (F1)", btnS)) r.ShowHelp = !r.ShowHelp;
-            if (Btn(new Rect(fx + (fw + 10), by, fw, 44), dev > 0 ? "폰·아이패드 " + dev + "대" : "폰·아이패드 연결", dev > 0 ? btnSel : btnS)) { r.ShowPhone = true; PhoneDash.Start(); }
-            if (Btn(new Rect(fx + (fw + 10) * 2, by, fw, 44), "진동: " + Haptics.LevelNames[Haptics.Level], btnS)) { Haptics.Level = (Haptics.Level + 1) % 4; Haptics.Kick(0.6f, 0.4f, 0.4f); }
-            if (Btn(new Rect(fx + (fw + 10) * 3, by, fw, 44), (Screen.fullScreen ? "창 모드로" : "전체 화면") + (GamePad.Active ? "" : " (F11)"), btnS)) r.ToggleFullscreen();
-            if (Btn(new Rect(fx + (fw + 10) * 4, by, fw, 44), "길 안내: " + (RouteGuide.On ? "켬" : "끔"), btnS)) RouteGuide.On = !RouteGuide.On;
-            if (Btn(new Rect(fx + (fw + 10) * 5, by, fw, 44), "프로그램 종료", btnS)) r.Quit();
-            GUI.Label(new Rect(rc.x + 40, by + 52, w - 80, 54),
-                (GamePad.Connected ? "<color=#7dff9a>패드 연결됨: " + GamePad.Name + "</color> — 십자키 ↑로 상단 면허 선택, ↓로 과제 선택, " + GamePad.South + " 버튼으로 시작\n" : "콘솔 패드(Xbox·PS4·PS5)를 연결하면 자동으로 인식합니다. 상단 버튼에서 1종 대형 / 1·2종 보통(수동·자동)을 고르세요.\n") +
-                "※ 실제 시험장마다 코스 배치 순서·차량 제원이 다를 수 있습니다. 시험 전 응시 시험장의 안내를 꼭 확인하세요.", small);
+        /// <summary>가운데 맞춘 짧은 알림 띠.</summary>
+        void Notice(Vector2 c, string t, int size, bool warn = false)
+        {
+            int nl = t.IndexOf('\n'); float w = 0; foreach (var l in t.Split('\n')) w = Mathf.Max(w, Wide(l, size, true)); float h = (nl >= 0 ? 2 : 1) * size * 1.5f + 14f;
+            var rc = new Rect(c.x - w * 0.5f - 20, c.y - h * 0.5f, w + 40, h); Fill(rc, warn ? Red : Night); Txt(rc, t, size, Color.white, TextAnchor.MiddleCenter, true);
+        }
 
-            if (r.BusMsgT > 0f)
+        Rect Centered(float w, float h) { var rc = new Rect((W - w) * 0.5f, (RefH - h) * 0.5f, w, h); Fill(new Rect(0, 0, W, RefH), new Color(0.05f, 0.05f, 0.05f, 0.45f)); Sheet(rc); return rc; }
+
+        void DrawPause()
+        {
+            var rc = Centered(420, 398); float x = rc.x + 32, w = rc.width - 64;
+            Txt(new Rect(x, rc.y + 22, w, 44), "잠시 멈춤", 28, Ink, TextAnchor.MiddleLeft, true); if (r.ExamMode) Txt(new Rect(x, rc.y + 22, w, 44), Clock(r.Exam.TimeUsed), 22, Soft, TextAnchor.MiddleRight);
+            HLine(x, rc.y + 72, w, Ink, 2);
+            string[] t = { "계속하기", r.ExamMode ? "시험 처음부터 다시" : "이 과제 다시", "조작법", "설정", "메뉴로 나가기" };
+            for (int i = 0; i < t.Length; i++)
             {
-                var mr = new Rect(W * 0.5f - 280, rc.y - 42, 560, 34);
-                GUI.DrawTexture(mr, tPanel);
-                GUI.Label(mr, r.BusMsg, center);
+                bool hot; var q = new Rect(x, rc.y + 74 + i * 58, w, 58); bool hit = Hit(q, out hot); if (hot) Fill(q, Mark);
+                Txt(new Rect(q.x + 10, q.y, w, q.height), t[i], 20, Ink, TextAnchor.MiddleLeft, i == 0); HLine(x, q.yMax, w, Rule);
+                if (!hit) continue; if (i == 0) r.Resume(); else if (i == 1) r.Retry(); else if (i == 2) r.ShowHelp = true; else if (i == 3) r.ShowSettings = true; else r.GoMenu(); return;
             }
         }
+
+        // ───────────────── 설정 ─────────────────
+        int capture = -1; string captureMsg = "";
+        public bool Capturing { get { return capture >= 0; } }
+        public void CaptureKey()
+        {
+            if (GameInput.Down(K.Escape) || GamePad.Pressed(Pad.East)) { capture = -1; captureMsg = ""; return; }
+            if (GameInput.Capture(Options.Acts[capture].Key)) { capture = -1; captureMsg = ""; }
+        }
+
+        void DrawSettings()
+        {
+            var rc = Centered(1060, 800); float x = rc.x + 38, w = rc.width - 76, y = rc.y + 24;
+            Txt(new Rect(x, y, w, 40), "설정", 28, Ink, TextAnchor.MiddleLeft, true);
+            if (Cell(new Rect(rc.xMax - 38 - 120, y, 120, 38), "닫기")) { r.ShowSettings = false; capture = -1; return; }
+            HLine(x, y + 50, w, Ink, 2); y += 58;
+            y = Choice(x, y, w, "핸들 조작", "마우스: 좌우로 움직인 만큼 감기고, 멈추면 그대로 잡고 있습니다", new[] { "키보드", "마우스" }, Options.MouseSteer ? 1 : 0, i => Options.MouseSteer = i == 1);
+            y = Choice(x, y, w, "핸들 빠르기", "키보드와 마우스에 함께 적용됩니다", Options.SteerNames, Options.Steer, i => Options.Steer = i);
+            y = Choice(x, y, w, "클러치", "자동: 변속과 출발 때 대신 밟아 줍니다. 실제 시험에는 없는 도움입니다", new[] { "직접 밟기", "자동" }, Options.AutoClutch ? 1 : 0, i => Options.AutoClutch = i == 1);
+            y = Choice(x, y, w, "길 안내", "파란 표지와 노면의 파란 화살표", new[] { "켬", "끔" }, RouteGuide.On ? 0 : 1, i => RouteGuide.On = i == 0);
+            y = Choice(x, y, w, "패드 진동", "", Haptics.LevelNames, Haptics.Level, i => { Haptics.Level = i; Haptics.Kick(0.6f, 0.4f, 0.4f); });
+            y += 16; Txt(new Rect(x, y, w, 30), "키 바꾸기", 20, Ink, TextAnchor.MiddleLeft, true);
+            Txt(new Rect(x + 110, y + 2, w, 28), capture >= 0 ? "<b>" + Options.Acts[capture].Name + "</b>에 쓸 키를 누르세요 (Esc 취소)" : "바꿀 칸을 누른 뒤 새 키를 누르세요. 숫자 키와 화살표는 항상 쓸 수 있습니다.", 14, capture >= 0 ? Red : Soft);
+            if (Cell(new Rect(rc.xMax - 38 - 130, y, 130, 32), "처음 값으로", false, 14)) { GameInput.ResetKeys(); capture = -1; }
+            y += 40; HLine(x, y, w, Ink, 1.5f); const int rows = 9; float cw = (w - 40) / 3f, lh = Mathf.Min(34f, (rc.yMax - 24 - y) / rows);
+            for (int i = 0; i < Options.Acts.Length; i++)
+            {
+                var act = Options.Acts[i]; var q = new Rect(x + i / rows * (cw + 20), y + i % rows * lh, cw, lh); bool hot, hit = Hit(q, out hot); if (capture == i || hot) Fill(q, Mark);
+                Txt(new Rect(q.x + 6, q.y, cw, lh), act.Name, 15, Ink); string n = capture == i ? "…" : GameInput.Name(act.Key); float kw = Mathf.Max(30, Wide(n, 14, true) + 16); Cap(new Rect(q.xMax - kw - 4, q.y + 5, kw, lh - 10), n, 14);
+                HLine(q.x, q.yMax, cw, Rule); if (hit) capture = capture == i ? -1 : i;
+            }
+        }
+
+        float Choice(float x, float y, float w, string name, string note, string[] opt, int cur, System.Action<int> set)
+        {
+            Txt(new Rect(x, y, 130, 48), name, 18, Ink, TextAnchor.MiddleLeft, true); Txt(new Rect(x + 130, y, 500, 48), note, 14, Soft); float ow = 92f, ox = x + w - ow * opt.Length;
+            for (int i = 0; i < opt.Length; i++) if (Cell(new Rect(ox + i * ow, y + 6, ow + 1, 36), opt[i], i == cur, 15) && i != cur) set(i);
+            HLine(x, y + 48, w, Rule); return y + 49;
+        }
+
+        /// <summary>자판 한 개.</summary>
+        void Cap(Rect rc, string t, int size) { Fill(rc, Color.white); Frame(rc, 1, Ink); Fill(new Rect(rc.x, rc.yMax - 3, rc.width, 3), Ink); Txt(new Rect(rc.x, rc.y, rc.width, rc.height - 2), t, size, Ink, TextAnchor.MiddleCenter, true); }
 
         // ───────────────── 폰·아이패드 연결 ─────────────────
         Texture2D qr; string qrFor;
         void DrawPhone()
         {
-            float w = 900, h = 560;
-            var rc = new Rect((W - w) * 0.5f, (RefH - h) * 0.5f, w, h);
-            GUI.DrawTexture(rc, tPanelDark);
-            GUI.Label(new Rect(rc.x, rc.y + 18, w, 44), "폰·아이패드를 대시보드로 쓰기", title);
+            var rc = Centered(900, 560); float w = rc.width;
+            Txt(new Rect(rc.x + 38, rc.y + 22, w - 76, 40), "폰이나 아이패드를 계기판으로 쓰기", 26, Ink, TextAnchor.MiddleLeft, true); HLine(rc.x + 38, rc.y + 70, w - 76, Ink, 2);
             if (PhoneDash.Running && PhoneDash.Url != null)
             {
                 if (qrFor != PhoneDash.Url) { if (qr != null) Object.Destroy(qr); qr = QrCode.Texture(PhoneDash.Url); qrFor = PhoneDash.Url; }
-                if (qr != null) GUI.DrawTexture(new Rect(rc.x + 40, rc.y + 84, 330, 330), qr);
+                if (qr != null) GUI.DrawTexture(new Rect(rc.x + 38, rc.y + 88, 320, 320), qr);
                 string addr = PhoneDash.Url.Substring(0, PhoneDash.Url.IndexOf("/?"));
-                string more = PhoneDash.OtherUrls.Count > 0 ? "\n    안 되면  " + string.Join("  또는  ", PhoneDash.OtherUrls.ToArray()) : "";
-                GUI.Label(new Rect(rc.x + 400, rc.y + 84, w - 440, 330),
-                    "<b>1.</b> 폰이나 아이패드를 이 컴퓨터와 <b>같은 공유기(와이파이)</b>에 연결하세요.\n\n" +
-                    "<b>2.</b> 카메라로 왼쪽 QR 코드를 비추고, 뜨는 주소를 누르세요. 앱은 설치하지 않아도 됩니다.\n\n" +
-                    "<b>3.</b> 직접 입력하려면  <color=#7dff9a><b>" + addr + "</b></color>" + more + "\n    접속 코드  <color=#ffe066><b>" + PhoneDash.Key + "</b></color>\n\n" +
-                    "<color=#ffb36b>처음 한 번 Windows 보안 창이 뜨면 허용을 눌러 주세요. 허용하지 않으면 폰에서 열리지 않습니다.</color>", body);
+                string more = PhoneDash.OtherUrls.Count > 0 ? "\n안 되면  " + string.Join("  또는  ", PhoneDash.OtherUrls.ToArray()) : "";
+                Txt(new Rect(rc.x + 392, rc.y + 88, w - 430, 330),
+                    "<b>1.</b> 폰을 이 컴퓨터와 같은 공유기(와이파이)에 연결하세요.\n\n" +
+                    "<b>2.</b> 카메라로 왼쪽 QR 코드를 비추고, 뜨는 주소를 누르세요. 앱은 필요 없습니다.\n\n" +
+                    "<b>3.</b> 직접 입력하려면\n<size=22><b>" + addr + "</b></size>" + more + "\n접속 코드  <size=22><b>" + PhoneDash.Key + "</b></size>\n\n" +
+                    "<color=#C3301C>처음 한 번 Windows 보안 창이 뜨면 허용을 눌러 주세요. 허용하지 않으면 폰에서 열리지 않습니다.</color>", 16, Ink, TextAnchor.UpperLeft, false, true);
                 int n = PhoneDash.Devices;
-                GUI.Label(new Rect(rc.x + 40, rc.y + 424, w - 80, 30), n > 0 ? "<color=#7dff9a><b>" + n + "대 연결됨</b> — 폰에서 면허와 과제를 골라 시작할 수 있습니다</color>" : "연결을 기다리는 중…", center);
+                Txt(new Rect(rc.x + 38, rc.y + 424, w - 76, 30), n > 0 ? n + "대 연결됨. 폰에서 면허와 과제를 골라 시작할 수 있습니다." : "연결을 기다리는 중", 17, n > 0 ? Green : Soft, TextAnchor.MiddleLeft, n > 0);
             }
-            else
-                GUI.Label(new Rect(rc.x + 60, rc.y + 180, w - 120, 120), PhoneDash.Running ? "공유기(와이파이나 랜선)에 연결되어 있지 않습니다. 연결한 뒤 껐다 켜 주세요." : "지금은 꺼져 있습니다." + (PhoneDash.Error != null ? "\n" + PhoneDash.Error : ""), center);
-            float bw = (w - 80 - 24) / 3f, by = rc.yMax - 82;
-            if (Btn(new Rect(rc.x + 40, by, bw, 50), "닫기", btn)) r.ShowPhone = false;
-            if (Btn(new Rect(rc.x + 52 + bw, by, bw, 50), "접속 코드 새로 만들기", btn)) PhoneDash.ChangeKey();
-            if (Btn(new Rect(rc.x + 64 + bw * 2, by, bw, 50), PhoneDash.Running ? "폰 연결 끄기" : "폰 연결 켜기", btn)) { if (PhoneDash.Running) PhoneDash.Stop(); else PhoneDash.Start(); }
+            else Txt(new Rect(rc.x + 60, rc.y + 180, w - 120, 120), PhoneDash.Running ? "공유기(와이파이나 랜선)에 연결되어 있지 않습니다. 연결한 뒤 껐다 켜 주세요." : "지금은 꺼져 있습니다." + (PhoneDash.Error != null ? "\n" + PhoneDash.Error : ""), 18, Ink, TextAnchor.MiddleCenter, false, true);
+            float bw = (w - 76 - 20) / 3f, by = rc.yMax - 76;
+            if (Cell(new Rect(rc.x + 38, by, bw, 46), "닫기", false, 18)) r.ShowPhone = false;
+            if (Cell(new Rect(rc.x + 48 + bw, by, bw, 46), "접속 코드 새로 만들기", false, 18)) PhoneDash.ChangeKey();
+            if (Cell(new Rect(rc.x + 58 + bw * 2, by, bw, 46), PhoneDash.Running ? "폰 연결 끄기" : "폰 연결 켜기", false, 18)) { if (PhoneDash.Running) PhoneDash.Stop(); else PhoneDash.Start(); }
         }
 
         // ───────────────── 주행 화면 ─────────────────
         void DrawDriving()
         {
-            var bus = r.Bus;
-            var ex = r.Exam;
-            var rig = r.Rig;
-            bool auto = bus.Spec.AutoTransmission;
-            bool reg = LicenseSpec.IsRegular(r.License);
-
+            var bus = r.Bus; var ex = r.Exam; var rig = r.Rig; bool driver = rig.CurrentMode == CameraRig.Mode.Driver;
+            const float m = 14f; float right = W - m;
+            // ── 오른쪽 위: 과제 쪽지
+            var cur = ex.Current; var em = r.Course.Emergency; if (em.Active && (em.Busy || cur == null)) cur = em;
+            const float sw = 330f; float sx = right - sw, sy = m; bool hint = !(cur != null && cur.Active && r.ExamMode) || r.AwaitOrder;
+            string name = r.AwaitOrder ? "시험 준비" : cur != null ? cur.Name : "모든 과제 완료", st = !r.AwaitOrder && cur != null && cur.Active ? Keys(cur.Status(ex)) : "", hi = r.AwaitOrder ? Keys(PrepText()) : hint && cur != null ? Keys(cur.Hint) : "";
+            float tw = sw - 32, y1 = 44, hName = Tall(name, 21, tw, true), hSt = st.Length > 0 ? Tall(st, 16, tw) + 6 : 0, hHi = hi.Length > 0 ? Tall(hi, 14, tw) + 8 : 0, sh = y1 + 8 + hName + hSt + hHi + 10;
+            var s = new Rect(sx, sy, sw, sh); Fill(s, Paper);
+            Fill(new Rect(sx, sy, sw, 36), cur == em && !r.AwaitOrder ? Red : Ink);
+            Txt(new Rect(sx + 14, sy, 120, 36), r.AwaitOrder ? "실전 시험" : cur == em ? "돌발" : cur != null ? "과제 " + (ex.CurIndex + 1) + " / " + r.Course.Tasks.Count : "", 16, Paper, TextAnchor.MiddleLeft, true);
+            Txt(new Rect(sx + 120, sy, sw - 134, 36), r.ExamMode ? (ex.Running || ex.Finished ? Clock(ex.TimeUsed) + " / " + Clock(ex.TimeLimit) : "") : "연습", 15, Rgb(0xD8D3C4), TextAnchor.MiddleRight);
+            float yy = sy + y1 + 4; Txt(new Rect(sx + 16, yy, tw, hName), name, 21, Ink, TextAnchor.UpperLeft, true, true); yy += hName + 2;
+            if (hSt > 0) { Txt(new Rect(sx + 16, yy, tw, hSt), st, 16, Red, TextAnchor.UpperLeft, false, true); yy += hSt; }
+            if (hHi > 0) Txt(new Rect(sx + 16, yy + 2, tw, hHi), hi, 14, Soft, TextAnchor.UpperLeft, false, true);
+            float ry = s.yMax + 8;
+            // ── 점수와 감점: 감점이 생겼을 때만 아래로 늘어난다
+            int rows = Mathf.Min(ex.Log.Count, 4); var lg = new Rect(sx, ry, sw, 40 + rows * 25 + (rows > 0 ? 8 : 0)); Fill(lg, Paper);
+            Txt(new Rect(sx + 16, ry, 100, 40), "점수", 16, Soft); Txt(new Rect(sx, ry, sw - 16, 40), ex.Score.ToString(), 26, ex.Score >= 80 ? Ink : Red, TextAnchor.MiddleRight, true); if (rows > 0) HLine(sx + 12, ry + 40, sw - 24, Rule);
+            for (int i = 0; i < rows; i++)
+            {
+                var e = ex.Log[ex.Log.Count - 1 - i]; float ly = ry + 44 + i * 25; Txt(new Rect(sx + 16, ly, 44, 25), e.Points < 0 ? "실격" : "-" + e.Points, 15, Red, TextAnchor.MiddleLeft, true); Txt(new Rect(sx + 60, ly, sw - 76, 25), Cut(e.Text, 15, sw - 76), 15, Ink);
+            }
+            ry = lg.yMax + 12;
+            // ── 거울: 차에 달린 거울이 화면에 안 보일 때만 띄운다
             if (rig.ShowMirrors)
             {
-                if (rig.CurrentMode != CameraRig.Mode.Driver || W < RefH * 1.42f || bus.Spec.Style != VehicleStyle.Bus)
-                    Mirror(new Rect(10, 300, 176, 200), rig.LeftRT, "좌측 미러", true);
-                Mirror(new Rect(W - 186, 300, 176, 200), rig.RightRT, "우측 미러", true);
-                if (bus.Gear < 0) Mirror(new Rect(10, 512, 230, 140), rig.RearRT, "후방 카메라", true);
-            }
-            if (rig.ShowTopInset && rig.CurrentMode != CameraRig.Mode.Top)
-                Mirror(new Rect(W - 206, 512, 196, 196), rig.TopRT, GamePad.Active ? "위에서 보기" : "위에서 보기 (M)", false);
-
-            var cur = ex.Current;
-            var em = r.Course.Emergency;
-            if (em.Active && (em.Busy || cur == null)) cur = em;
-            bool showHint = !(cur != null && cur.Active && r.ExamMode) || r.AwaitOrder;
-            var info = new Rect(10, 10, 540, showHint ? 222 : 112);
-            Panel(info);
-            string mode = r.ExamMode ? "<color=#ff9a3c>[실전 시험]</color>" : "<color=#6fd3ff>[과제 연습]</color>";
-            string scoreCol = ex.Score >= 90 ? "#7dff9a" : (ex.Score >= 80 ? "#ffd84a" : "#ff5a4a");
-            string head = mode + " <color=#cde4ff>" + LicenseSpec.TabName(r.License) + "</color>   점수 <b><color=" + scoreCol + ">" + ex.Score + "</color></b>";
-            if (r.ExamMode && (ex.Running || ex.Finished))
-                head += "  " + Clock(ex.TimeUsed) + "/" + Clock(ex.TimeLimit);
-            GUI.Label(new Rect(info.x + 14, info.y + 8, info.width - 28, 28), head, body);
-
-            if (r.AwaitOrder)
-            {
-                GUI.Label(new Rect(info.x + 14, info.y + 38, info.width - 28, 28), "<b>시험 준비</b>", body);
-                string prepTxt;
-                if (!reg)
+                if (!rig.MirrorInView(true)) Inset(new Rect(m, 250, 168, 200), rig.LeftRT, null, true);
+                if (!rig.MirrorInView(false)) { float my = Mathf.Max(ry, 250); Inset(new Rect(right - 168, my, 168, 200), rig.RightRT, null, true); ry = my + 212; }
+                if (rig.HasRound) // 둥근 거울: 오른쪽 앞바퀴, 앞범퍼 앞, 왼쪽 앞바퀴
                 {
-                    prepTxt = "운전석에 앉았습니다. 다음을 준비한 뒤 <b>Enter</b> 를 누르면 출발지시가 내려집니다.\n" +
-                              "· 클러치(Shift) 밟고 시동(I)\n· 안전벨트(B) — 시험 내내 착용해야 함(미착용 실격)\n· 공기압이 5.5bar 이상 찰 때까지 대기\n" +
-                              "출발지시 후 20초 이내 출발(30초 초과 실격)";
+                    const float d = 118f; if (!rig.RoundInView(1)) Round(new Rect(right - d, ry, d, d), rig.RoundRT[1]); if (!rig.RoundInView(2)) Round(new Rect(right - d * 2 - 8, ry, d, d), rig.RoundRT[2]);
+                    if (!rig.RoundInView(0) && !rig.MirrorInView(true)) Round(new Rect(m + 176, 332, d, d), rig.RoundRT[0]);
                 }
-                else if (auto)
-                {
-                    prepTxt = "운전석에 앉았습니다. 다음을 준비한 뒤 <b>Enter</b> 를 누르면 정지상태 운전장치 조작 시험이 시작됩니다.\n" +
-                              "· 변속 레버 P 확인 후 시동(I) 켜기\n· 안전벨트(B) 착용 (미착용 주행 시 실격)\n" +
-                              "· 기어변속 / 전조등(L·K) / 깜빡이(Q·E) / 와이퍼(J) 중 무작위 2가지 평가 후 출발지시";
-                }
-                else
-                {
-                    prepTxt = "운전석에 앉았습니다. 다음을 준비한 뒤 <b>Enter</b> 를 누르면 정지상태 운전장치 조작 시험이 시작됩니다.\n" +
-                              "· 중립(N) 또는 클러치(Shift) 밟고 시동(I) 켜기\n· 안전벨트(B) 착용 (미착용 주행 시 실격)\n" +
-                              "· 기어변속 / 전조등(L·K) / 깜빡이(Q·E) / 와이퍼(J) 중 무작위 2가지 평가 후 출발지시";
-                }
-                GUI.Label(new Rect(info.x + 14, info.y + 68, info.width - 28, 150), Keys(prepTxt), small);
+                if (bus.Gear < 0) Inset(new Rect(m, 462, 250, 150), rig.RearRT, "뒤쪽", true);
             }
-            else if (cur != null)
-            {
-                GUI.Label(new Rect(info.x + 14, info.y + 38, info.width - 28, 28),
-                    (cur == em ? "<color=#ff6a4a>돌발</color>" : "과제 " + (ex.CurIndex + 1) + "/" + r.Course.Tasks.Count) + "  <b>" + cur.Name + "</b>" + (cur.Active ? "" : "  <color=#aaaaaa>(접근 중)</color>"), body);
-                string st = cur.Active ? cur.Status(ex) : "";
-                if (st.Length > 0)
-                    GUI.Label(new Rect(info.x + 14, info.y + 66, info.width - 28, 46), "<color=#ffe066>" + Keys(st) + "</color>", body);
-                if (showHint) GUI.Label(new Rect(info.x + 14, info.y + 114, info.width - 28, 102), Keys(cur.Hint), small);
-            }
-            else
-            {
-                GUI.Label(new Rect(info.x + 14, info.y + 40, info.width - 28, 60), "모든 과제 완료", body);
-            }
-
-            // 오른쪽 위: 감점 기록
-            int rows = Mathf.Clamp(ex.Log.Count, 1, 5);
-            var logR = new Rect(W - 370, 10, 360, 38 + rows * 24);
-            Panel(logR);
-            GUI.Label(new Rect(logR.x + 12, logR.y + 6, logR.width - 24, 24), "<b>감점 기록</b>", body);
-            int shown = 0;
-            for (int i = ex.Log.Count - 1; i >= 0 && shown < 5; i--, shown++)
-            {
-                var e = ex.Log[i];
-                string pts = e.Points < 0 ? "<color=#ff5a4a>실격</color>" : "<color=#ff9a3c>-" + e.Points + "</color>";
-                GUI.Label(new Rect(logR.x + 12, logR.y + 32 + shown * 24, logR.width - 24, 24),
-                    pts + "  " + e.Text + "  <color=#888888>" + Clock(e.Time) + "</color>", small);
-            }
-            if (ex.Log.Count == 0) GUI.Label(new Rect(logR.x + 12, logR.y + 34, logR.width - 24, 24), "없음", small);
+            if (rig.ShowTopInset && rig.CurrentMode != CameraRig.Mode.Top) Inset(new Rect(m + 3, RefH - 54f - 190f, 190f, 190f), rig.TopRT, null, false); // 오른쪽 아래에는 차 안의 채점기가 보인다
 
             DrawDash(bus);
 
-            if (ex.FlashTimer > 0f)
-            {
-                float fx = 560, fw = Mathf.Max(400, W - 370 - 10 - fx);
-                var fr = new Rect(fx, 10, fw, 62);
-                GUI.DrawTexture(fr, tPanel);
-                GUI.Label(fr, Keys(ex.FlashText), flash);
-            }
+            // ── 길 안내: 도로 표지판
             if (r.Guide.Text.Length > 0)
             {
-                var gr = new Rect(W * 0.5f - 150, 80, 300, 40); GUI.DrawTexture(gr, tPanel);
-                GUI.Label(gr, "<color=#7cc4ff>" + (r.Guide.Dir < 0 ? "←  " : "") + r.Guide.Text + (r.Guide.Dir > 0 ? "  →" : "") + "</color>", flash);
+                string gt = r.Guide.Text; float gw = Wide(gt, 23, true) + 96; var g = new Rect(W * 0.5f - gw * 0.5f, 16, gw, 62); Fill(g, Sign); Frame(new Rect(g.x + 4, g.y + 4, g.width - 8, g.height - 8), 2, Color.white);
+                Pic(new Rect(g.x + 16, g.y + 10, 42, 42), ArrowArt(r.Guide.Dir), Color.white); Txt(new Rect(g.x + 66, g.y, gw, g.height), gt, 23, Color.white, TextAnchor.MiddleLeft, true);
             }
-            if (r.BusMsgT > 0f)
-            {
-                bool two = r.BusMsg.IndexOf('\n') >= 0; var mr = new Rect(W * 0.5f - 330, RefH - (two ? 222 : 196), 660, two ? 60 : 34);
-                GUI.DrawTexture(mr, tPanel);
-                GUI.Label(mr, r.BusMsg, center);
-            }
-            if (bus.EngineOn && bus.LowAir && (Time.time % 1f) < 0.6f)
-                GUI.Label(new Rect(W * 0.5f - 300, 160, 600, 40), "<color=#ff4a3a><b>⚠ 공기압 부족 — 대기하세요</b></color>", centerBig);
-            if (!bus.Belt && (Time.time % 1.2f) < 0.7f)
-                GUI.Label(new Rect(W * 0.5f - 300, 126, 600, 34), Keys("<color=#ff6a4a>안전벨트 미착용 (B)</color>"), center);
-
-            string bottomBar;
-            if (GamePad.Active)
-                bottomBar = auto
-                    ? GamePad.Start + " 일시정지 · 십자키 ↑↓ P-R-N-D 변속 · " + GamePad.RB + "+X/Y/A 전조등/상향/와이퍼 · R3 시점 · L3 핸들 정렬"
-                    : GamePad.Start + " 일시정지 · 오른쪽 스틱 ↓ 클러치 · " + GamePad.RB + "+X/Y/A 전조등/상향/와이퍼 · R3 시점 · L3 핸들 정렬";
-            else
-                bottomBar = auto
-                    ? "F1 조작법 · Z/R/N/1 기어(P/R/N/D) · P 주차브레이크 · L/K 전조등/상향 · J 와이퍼 · C 시점 · G 길 안내 · Backspace 다시 · Esc 메뉴"
-                    : "F1 조작법 · Shift 클러치 · L/K 전조등/상향 · J 와이퍼 · C 시점 · V 미러 · M 탑뷰 · G 길 안내 · Backspace 다시 · Esc 메뉴";
-            GUI.Label(new Rect(W * 0.5f - 480, RefH - 22, 960, 20), "<color=#cccccc>" + bottomBar + "</color>", label);
+            if (ex.FlashTimer > 0f) Notice(new Vector2(W * 0.5f, 112), Keys(ex.FlashText).Replace("▶ ", ""), 20);
+            if (bus.EngineOn && bus.LowAir) Notice(new Vector2(W * 0.5f, 160), "공기압이 낮습니다. 찰 때까지 기다리세요", 18, (Time.time % 1f) < 0.6f);
+            else if (!bus.Belt) Notice(new Vector2(W * 0.5f, 160), Keys("안전벨트를 매지 않았습니다 (B)"), 18, (Time.time % 1.2f) < 0.7f);
+            if (r.BusMsgT > 0f) Notice(new Vector2(W * 0.5f, RefH - (r.BusMsg.IndexOf('\n') >= 0 ? 150 : 136)), Options.Keys(r.BusMsg), 17);
         }
 
-        void Mirror(Rect rc, Texture tex, string name, bool flip)
+        string Cut(string t, int size, float w) { if (Wide(t, size) <= w) return t; int n = t.Length; while (n > 4 && Wide(t.Substring(0, n) + "…", size) > w) n--; return t.Substring(0, n) + "…"; }
+
+        string PrepText()
         {
-            GUI.DrawTexture(new Rect(rc.x - 3, rc.y - 3, rc.width + 6, rc.height + 6), tPanelDark);
-            if (tex != null) GUI.DrawTextureWithTexCoords(rc, tex, flip ? new Rect(1, 0, -1, 1) : new Rect(0, 0, 1, 1));
-            GUI.DrawTexture(new Rect(rc.x, rc.y, rc.width, 24), tPanel);
-            GUI.Label(new Rect(rc.x, rc.y + 2, rc.width, 20), name, label);
+            bool auto = r.Bus.Spec.AutoTransmission;
+            if (!LicenseSpec.IsRegular(r.License)) return "1. 클러치(Shift) 밟고 시동(I)\n2. 안전벨트(B)\n3. 공기압 5.5bar 이상\n준비가 되면 <b>Enter</b> 를 누르세요. 출발지시 뒤 20초 안에 출발해야 하고, 30초를 넘기면 실격입니다.";
+            return (auto ? "1. 변속 레버 P 에서 시동(I)\n" : "1. 중립(N) 또는 클러치(Shift) 밟고 시동(I)\n") + "2. 안전벨트(B). 매지 않고 달리면 실격입니다\n준비가 되면 <b>Enter</b> 를 누르세요. 기어, 전조등(L), 깜빡이(Q/E), 와이퍼(J) 가운데 두 가지를 시킨 뒤 출발지시가 나옵니다.";
         }
 
+        void Inset(Rect rc, Texture tex, string name, bool flip)
+        {
+            Fill(new Rect(rc.x - 3, rc.y - 3, rc.width + 6, rc.height + 6), Night);
+            if (tex != null) GUI.DrawTextureWithTexCoords(rc, tex, flip ? new Rect(1, 0, -1, 1) : new Rect(0, 0, 1, 1));
+            if (name != null) { var l = new Rect(rc.x, rc.y, Wide(name, 14, true) + 16, 24); Fill(l, Night); Txt(l, name, 14, Color.white, TextAnchor.MiddleCenter, true); }
+        }
+
+        static Material convex;
+        static void Round(Rect rc, Texture t)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (convex == null) { convex = new Material(Resources.Load<Shader>("BusConvex")); convex.SetFloat("_Half", BusVisual.RoundFov * 0.5f * Mathf.Deg2Rad); }
+            Graphics.DrawTexture(rc, t, convex);
+        }
+
+        /// <summary>아래쪽 계기 띠: 속도, 기어, 켜진 등, 핸들 각도, 페달.</summary>
         void DrawDash(BusController bus)
         {
-            float w = 900, h = 126;
-            float x0 = (W - w) * 0.5f, y0 = RefH - h - 26;
-            GUI.DrawTexture(new Rect(x0, y0, w, h), tPanel);
-
-            // 속도 & RPM
-            GUI.Label(new Rect(x0 + 10, y0 + 2, 160, 56), bus.SpeedKmh.ToString("0"), huge);
-            string dir = bus.Speed < -0.05f ? " (후진)" : "";
-            GUI.Label(new Rect(x0 + 10, y0 + 58, 160, 18), "km/h" + dir, label);
-            float rpm = bus.Rpm;
-            float maxGaugeRpm = Mathf.Max(2800f, bus.Spec.MaxRpm);
-            float redline = bus.Spec.HasAirBrake ? 2300f : 3800f;
-            Bar(new Rect(x0 + 20, y0 + 84, 140, 12), rpm / maxGaugeRpm, rpm > redline ? tFillR : tFillG);
-            GUI.Label(new Rect(x0 + 10, y0 + 100, 160, 18), rpm.ToString("0") + " rpm", label);
-
-            // 기어 (자동은 P-R-N-D 슬롯 표시 포함)
-            var gr = new Rect(x0 + 182, y0 + 10, 88, 84);
-            GUI.DrawTexture(gr, tOff);
-            GUI.Label(gr, bus.GearName, huge);
-            if (bus.Spec.AutoTransmission)
-            {
-                string[] slots = { "P", "R", "N", "D" };
-                for (int i = 0; i < 4; i++)
-                {
-                    var sr = new Rect(gr.x + i * 22f, gr.yMax + 4, 20f, 18f);
-                    GUI.DrawTexture(sr, bus.AutoSlot == i ? tFillA : tOff);
-                    GUI.Label(sr, slots[i], label);
-                }
-            }
-            else
-            {
-                GUI.Label(new Rect(gr.x, gr.yMax + 6, gr.width, 18), "기어", label);
-            }
-
-            // 중앙 상단: 대형버스는 공기압 게이지, 1·2종 보통은 등화·와이퍼·변속 상태바
-            if (bus.Spec.HasAirBrake)
-            {
-                GUI.Label(new Rect(x0 + 286, y0 + 5, 220, 18), "공기압 " + bus.AirBar.ToString("0.0") + " bar", label);
-                Bar(new Rect(x0 + 286, y0 + 27, 220, 10), bus.AirBar / 10f, bus.LowAir ? tFillR : tFillB);
-                GUI.DrawTexture(new Rect(x0 + 286 + 220 * 0.55f, y0 + 23, 2, 18), tWhite);
-            }
-            else
-            {
-                string vehTag = (bus.Spec.Style == VehicleStyle.Truck ? "1톤 트럭" : "승용차") + " · " + (bus.Spec.AutoTransmission ? "자동(P-R-N-D)" : "수동 5단");
-                GUI.Label(new Rect(x0 + 286, y0 + 8, 220, 22), "<color=#b8d8ff>" + vehTag + "</color>", label);
-            }
-
-            // 표시등 8칸
-            bool blink = bus.BlinkOn;
-            float lx = x0 + 286, ly = y0 + 44;
-            Lamp(new Rect(lx, ly, 52, 32), "◀", (bus.LeftSignal || bus.Hazard) && blink, tFillG);
-            Lamp(new Rect(lx + 56, ly, 52, 32), "▶", (bus.RightSignal || bus.Hazard) && blink, tFillG);
-            Lamp(new Rect(lx + 112, ly, 52, 32), "비상", bus.Hazard && blink, tFillR);
-            Lamp(new Rect(lx + 168, ly, 52, 32), "주차P", bus.ParkingBrake, tFillR);
-            Lamp(new Rect(lx, ly + 38, 52, 32), "시동", bus.EngineOn, tFillG);
-            Lamp(new Rect(lx + 56, ly + 38, 52, 32), "벨트", bus.Belt, tFillG);
-            if (bus.Spec.HasAirBrake)
-            {
-                Lamp(new Rect(lx + 112, ly + 38, 52, 32), "배기", bus.ExhaustBrake, tFillA);
-                Lamp(new Rect(lx + 168, ly + 38, 52, 32), "고정", bus.ClutchHold, tFillA);
-            }
-            else
-            {
-                string beamTxt = bus.Headlight ? (bus.HighBeam ? "상향" : "전조") : "전조";
-                Lamp(new Rect(lx + 112, ly + 38, 52, 32), beamTxt, bus.Headlight, bus.HighBeam ? tFillB : tFillG);
-                Lamp(new Rect(lx + 168, ly + 38, 52, 32), "와이퍼", bus.Wiper, tFillA);
-            }
-
+            bool auto = bus.Spec.AutoTransmission, air = bus.Spec.HasAirBrake; float w = 748, h = 78, x = (W - w) * 0.5f - 60f, y = RefH - h - 14; Fill(new Rect(x, y, w, h), Night); Color dim = Rgb(0x8E9196), off = Rgb(0x3A3C40), white = Rgb(0xF4F4F2);
+            // 속도·회전수
+            Txt(new Rect(x + 8, y + 2, 82, 54), bus.SpeedKmh.ToString("0"), 46, white, TextAnchor.MiddleRight, true); Txt(new Rect(x + 96, y + 24, 60, 24), "km/h", 14, dim);
+            float max = Mathf.Max(2800f, bus.Spec.MaxRpm), red = air ? 2300f : 3800f; var rb = new Rect(x + 20, y + 60, 116, 6); Fill(rb, off); Fill(new Rect(rb.x, rb.y, rb.width * Mathf.Clamp01(bus.Rpm / max), 6), bus.Rpm > red ? Red : white); Fill(new Rect(rb.x + rb.width * red / max, rb.y - 2, 2, 10), Red);
+            VLine(x + 156, y + 12, h - 24, off);
+            // 기어
+            if (auto) { string[] sl = { "P", "R", "N", "D" }; for (int i = 0; i < 4; i++) { var q = new Rect(x + 170 + i * 27, y + 22, 25, 34); bool on = bus.AutoSlot == i; if (on) Fill(q, white); Txt(q, sl[i], 20, on ? Night : dim, TextAnchor.MiddleCenter, true); } }
+            else { Txt(new Rect(x + 170, y + 4, 106, 52), bus.GearName, 42, white, TextAnchor.MiddleCenter, true); Txt(new Rect(x + 170, y + 54, 106, 18), "기어", 13, dim, TextAnchor.MiddleCenter); }
+            VLine(x + 290, y + 12, h - 24, off);
+            // 등: 켜진 것만 밝다
+            bool bl = bus.BlinkOn; Pic(new Rect(x + 300, y + 8, 32, 32), Tri(true), (bus.LeftSignal || bus.Hazard) && bl ? Rgb(0x3BD16A) : off); Pic(new Rect(x + 446, y + 8, 32, 32), Tri(false), (bus.RightSignal || bus.Hazard) && bl ? Rgb(0x3BD16A) : off);
+            System.Action<float, float, float, string, bool, Color> lamp = (lx, ly, lw, t, on, c) => Txt(new Rect(x + lx, y + ly, lw, 20), t, 14, on ? c : Rgb(0x55585D), TextAnchor.MiddleCenter, on);
+            lamp(332, 14, 57, "시동", bus.EngineOn, Rgb(0x3BD16A)); lamp(389, 14, 57, "벨트", bus.Belt, Rgb(0x3BD16A));
+            lamp(300, 48, 60, "주차", bus.ParkingBrake, Rgb(0xFF5A44)); lamp(358, 48, 62, bus.HighBeam ? "상향등" : "전조등", bus.Headlight, bus.HighBeam ? Rgb(0x5FA8FF) : Rgb(0x3BD16A));
+            if (air) { lamp(420, 48, 62, bus.AirBar.ToString("0.0") + "bar", true, bus.LowAir ? Rgb(0xFF5A44) : white); } else lamp(420, 48, 62, "와이퍼", bus.Wiper, Rgb(0x3BD16A));
+            VLine(x + 490, y + 12, h - 24, off);
             // 핸들
-            var wc = new Rect(x0 + 548, y0 + 6, 92, 92);
-            Matrix4x4 m = GUI.matrix;
-            float sFactor = Mathf.Min(Screen.height / 900f, Screen.width / MinW);
-            GUIUtility.RotateAroundPivot(bus.SteerWheelDeg, wc.center * sFactor);
-            GUI.DrawTexture(wc, tRing);
-            GUI.matrix = m;
-            float turns = bus.SteerWheelDeg / 360f;
-            string side = turns < -0.02f ? "좌 " : (turns > 0.02f ? "우 " : "");
-            GUI.Label(new Rect(wc.x - 20, wc.yMax + 3, wc.width + 40, 18), "핸들 " + side + Mathf.Abs(turns).ToString("0.00") + "바퀴", label);
-
-            // 페달 (자동변속기는 클러치 막대 숨김, 브레이크·가속 2페달 표시)
-            float px = x0 + 694;
-            if (bus.Spec.AutoTransmission)
+            var wc = new Rect(x + 506, y + 10, 58, 58); var mt = GUI.matrix; Vector3 pv = wc.center; GUI.matrix = mt * Matrix4x4.TRS(pv, Quaternion.Euler(0, 0, bus.SteerWheelDeg), Vector3.one) * Matrix4x4.Translate(-pv); Pic(wc, Ring, white); GUI.matrix = mt;
+            float turns = bus.SteerWheelDeg / 360f; Txt(new Rect(x + 568, y + 16, 60, 26), Mathf.Abs(turns) < 0.02f ? "0" : Mathf.Abs(turns).ToString("0.0"), 20, white, TextAnchor.MiddleLeft, true); Txt(new Rect(x + 568, y + 40, 60, 18), Mathf.Abs(turns) < 0.02f ? "바퀴" : turns < 0 ? "바퀴 왼쪽" : "바퀴 오른쪽", 12, dim);
+            // 페달
+            float px = x + 646; System.Action<int, string, float, Color> pedal = (i, t, v, c) => { var q = new Rect(px + i * 32, y + 10, 20, 44); Fill(q, off); Fill(new Rect(q.x, q.yMax - 44 * Mathf.Clamp01(v), 20, 44 * Mathf.Clamp01(v)), c); Txt(new Rect(q.x - 10, q.yMax + 3, 40, 16), t, 12, dim, TextAnchor.MiddleCenter); };
+            if (!auto)
             {
-                VBar(new Rect(px + 28, y0 + 10, 56, 84), bus.BrakePedal, tFillR, "브레이크");
-                VBar(new Rect(px + 128, y0 + 10, 48, 84), bus.Throttle, tFillG, "가속");
+                pedal(0, "클", bus.ClutchPedal, bus.ClutchPedal > 0.3f && bus.ClutchPedal < 0.8f ? Amber : white);
+                foreach (float bite in new[] { BusController.BiteLow, BusController.BiteHigh }) Fill(new Rect(px - 4, y + 54 - 44 * bite, 28, 1.5f), Amber);
             }
-            else
-            {
-                VBar(new Rect(px, y0 + 10, 36, 84), bus.ClutchPedal, bus.ClutchPedal > 0.3f && bus.ClutchPedal < 0.8f ? tFillA : tFillB, "클러치");
-                foreach (float bite in new[] { BusController.BiteLow, BusController.BiteHigh })
-                    GUI.DrawTexture(new Rect(px - 5, y0 + 94 - 84 * bite, 46, 2), tFillA);
-                VBar(new Rect(px + 75, y0 + 10, 36, 84), bus.BrakePedal, tFillR, "브레이크");
-                VBar(new Rect(px + 150, y0 + 10, 36, 84), bus.Throttle, tFillG, "가속");
-            }
+            pedal(1, "브", bus.BrakePedal, Rgb(0xFF5A44)); pedal(2, "가", bus.Throttle, Rgb(0x3BD16A));
+            string help = GamePad.Active ? GamePad.Start + " 멈춤" : "F1 조작법    Esc 멈춤"; float hw = Wide(help, 13) + 20; Fill(new Rect(14, RefH - 14 - 26, hw, 26), Night); Txt(new Rect(14, RefH - 14 - 26, hw, 26), help, 13, white, TextAnchor.MiddleCenter);
         }
 
-        // ───────────────── 결과 ─────────────────
+        // ───────────────── 결과표 ─────────────────
         void DrawResult()
         {
-            var ex = r.Exam;
-            float w = 760, h = 600;
-            var rc = new Rect((W - w) * 0.5f, (RefH - h) * 0.5f, w, h);
-            GUI.DrawTexture(rc, tPanelDark);
-            bool pass = ex.Passed;
-            GUI.Label(new Rect(rc.x, rc.y + 18, w, 68), pass ? "<color=#7dff9a>합 격</color>" : "<color=#ff5a4a>불 합 격</color>", huge);
-            GUI.Label(new Rect(rc.x, rc.y + 92, w, 38), LicenseSpec.TabName(r.License) + " · " + ex.Score + "점 (80점 이상 합격) · " + Clock(ex.TimeUsed) + " / " + Clock(ex.TimeLimit), big);
-            if (!pass && ex.FailReason.Length > 0)
-                GUI.Label(new Rect(rc.x + 30, rc.y + 136, w - 60, 30), "<color=#ff9a8a>" + ex.FailReason + "</color>", center);
-            GUI.Label(new Rect(rc.x + 40, rc.y + 176, w - 80, 24), "<b>감점·실격 내역</b>", body);
-            int i0 = Mathf.Max(0, ex.Log.Count - 13);
-            for (int i = i0; i < ex.Log.Count; i++)
+            var ex = r.Exam; bool pass = ex.Passed; int n = Mathf.Min(ex.Log.Count, 11); var rc = Centered(680, 400 + Mathf.Max(2, n) * 30 + (!pass && ex.FailReason.Length > 0 ? 40 : 0)); float x = rc.x + 40, w = rc.width - 80;
+            Txt(new Rect(x, rc.y + 26, w, 20), "자동차운전면허 장내기능시험 (연습용)", 15, Soft); Txt(new Rect(x, rc.y + 46, w, 48), "채 점 표", 36, Ink, TextAnchor.MiddleLeft, true); HLine(x, rc.y + 104, w, Ink, 2);
+            string[] k = { "응시종목", "점수", "걸린 시간" }, v = { LicenseSpec.TabName(r.License), ex.Score + "점", Clock(ex.TimeUsed) + " / " + Clock(ex.TimeLimit) };
+            for (int i = 0; i < 3; i++) { float y = rc.y + 106 + i * 40; Fill(new Rect(x, y, 120, 40), Faint); Txt(new Rect(x + 12, y, 120, 40), k[i], 16, Ink); Txt(new Rect(x + 136, y, 300, 40), v[i], i == 1 ? 22 : 18, i == 1 && ex.Score < 80 ? Red : Ink, TextAnchor.MiddleLeft, true); HLine(x, y + 40, w, Rule); }
+            float ty = rc.y + 246; Txt(new Rect(x, ty, w, 28), "감점 내역", 18, Ink, TextAnchor.MiddleLeft, true); HLine(x, ty + 32, w, Ink, 1.5f); ty += 34;
+            for (int i = 0; i < n; i++)
             {
-                var e = ex.Log[i];
-                string pts = e.Points < 0 ? "실격" : "-" + e.Points;
-                GUI.Label(new Rect(rc.x + 40, rc.y + 206 + (i - i0) * 24, w - 80, 24), Clock(e.Time) + "   " + pts + "   " + e.Text, small);
+                var e = ex.Log[ex.Log.Count - n + i]; float y = ty + i * 30; Txt(new Rect(x + 4, y, 60, 30), Clock(e.Time), 15, Soft); Txt(new Rect(x + 70, y, w - 150, 30), Cut(e.Text, 16, w - 150), 16, Ink); Txt(new Rect(x, y, w - 6, 30), e.Points < 0 ? "실격" : "-" + e.Points, 16, Red, TextAnchor.MiddleRight, true); HLine(x, y + 30, w, Rule);
             }
-            if (ex.Log.Count == 0) GUI.Label(new Rect(rc.x + 40, rc.y + 206, w - 80, 24), "감점 없음 — 완벽합니다!", small);
-            if (Btn(new Rect(rc.x + 60, rc.yMax - 70, 300, 50), "다시 시험", btn)) r.StartExam();
-            if (Btn(new Rect(rc.xMax - 360, rc.yMax - 70, 300, 50), "메뉴로", btn)) r.GoMenu();
+            if (n == 0) Txt(new Rect(x + 4, ty, w, 36), "감점 없음", 17, Ink);
+            if (!pass && ex.FailReason.Length > 0 && true) Txt(new Rect(x + 4, ty + n * 30 + 8, w, 50), ex.FailReason, 16, Red, TextAnchor.UpperLeft, false, true);
+            // 도장
+            var sr = new Rect(rc.xMax - 262, rc.y + 92, 220, 110); var mt = GUI.matrix; Vector3 pv = sr.center; GUI.matrix = mt * Matrix4x4.TRS(pv, Quaternion.Euler(0, 0, -11f), Vector3.one) * Matrix4x4.Translate(-pv);
+            Color ink = Rgb(0xC3301C, 0.86f); Pic(sr, StampArt, ink); Txt(sr, pass ? "합  격" : "불 합 격", 42, ink, TextAnchor.MiddleCenter, true); GUI.matrix = mt;
+            if (Solid(new Rect(x, rc.yMax - 80, w * 0.6f, 52), "다시 시험 보기", 20)) r.StartExam(); if (Cell(new Rect(x + w * 0.6f + 10, rc.yMax - 80, w * 0.4f - 10, 52), "메뉴로", false, 18)) r.GoMenu();
         }
 
-        // ───────────────── 도움말 ─────────────────
+        // ───────────────── 조작법 ─────────────────
+        struct Line { public string[] Caps; public string Text; public Line(string t, params string[] c) { Text = t; Caps = c; } }
+
         void DrawHelp()
         {
-            bool auto = r.Bus != null && r.Bus.Spec.AutoTransmission;
-            bool large = r.License == LicenseKind.Class1Large;
-            float w = 920, h = 660;
-            var rc = new Rect((W - w) * 0.5f, (RefH - h) * 0.5f, w, h);
-            GUI.DrawTexture(rc, tPanelDark);
-            GUI.Label(new Rect(rc.x, rc.y + 14, w, 40),
-                (GamePad.Active ? "패드 조작법 — " : "키보드 조작법 — ") + LicenseSpec.TabName(r.License) +
-                (GamePad.Active ? " (" + GamePad.East + " 닫기)" : " (F1 닫기)"), title);
-
-            if (GamePad.Active)
+            bool auto = r.Bus != null && r.Bus.Spec.AutoTransmission, large = r.License == LicenseKind.Class1Large, pad = GamePad.Active; btnEnabled = true;
+            var rc = Centered(1080, 752); float x = rc.x + 40, w = rc.width - 80;
+            Txt(new Rect(x, rc.y + 22, w, 42), pad ? "패드 조작법" : "키보드·마우스 조작법", 28, Ink, TextAnchor.MiddleLeft, true); Txt(new Rect(x, rc.y + 22, w, 42), LicenseSpec.TabName(r.License) + "    " + (pad ? GamePad.East + " 닫기" : "F1 닫기"), 15, Soft, TextAnchor.MiddleRight); HLine(x, rc.y + 70, w, Ink, 2);
+            float cw = (w - 44) / 2f, yl = rc.y + 78, yr = yl; System.Func<K, string> N = GameInput.Name;
+            if (pad)
             {
-                string pl =
-                    "<b>페달·핸들</b>\n" +
-                    GamePad.RT + "  가속 페달 (당긴 만큼)\n" +
-                    GamePad.LT + "  브레이크 페달 (당긴 만큼)\n" +
-                    "왼쪽 스틱 ←→  핸들 (기울인 만큼 감김, 놓으면 풀림)\n" +
-                    "왼쪽 스틱 누르기(L3)  핸들 똑바로 정렬\n\n" +
-                    (auto
-                        ? "<b>자동변속기 (P - R - N - D)</b>\n" +
-                          "십자키 ↑ / ↓  레버 한 칸씩 이동 (P ↔ R ↔ N ↔ D)\n" +
-                          "※ P에서 빼거나 R↔D 전환 시 브레이크(" + GamePad.LT + ")를 밟고 조작\n" +
-                          "※ D단에서 브레이크를 떼면 천천히 전진(크리프 주행)\n\n"
-                        : "<b>클러치 & 수동변속</b>\n" +
-                          "오른쪽 스틱 ↓  당긴 만큼 클러치 밟힘 (반클러치)\n" +
-                          GamePad.LB + "  클러치 끝까지 밟기 · " + GamePad.RB + "  클러치 위치 고정\n" +
-                          "십자키 ↑ / ↓  클러치 끝까지 밟고 기어 한 단씩 (R-N-1-2…)\n\n") +
-                    "<b>화면 시점</b>\n" +
-                    "오른쪽 스틱 ←→ 둘러보기 · 누르기(R3) 시점 변경\n" +
-                    GamePad.Start + "  시험 시작 / 일시정지";
-
-                string pr =
-                    "<b>차량 스위치</b>\n" +
-                    GamePad.West + "  시동 켜기/끄기\n" +
-                    GamePad.North + "  안전벨트 착용/해제\n" +
-                    GamePad.South + "  주차(사이드)브레이크 체결/해제\n" +
-                    GamePad.East + "  비상점멸등\n" +
-                    "십자키 ← / →  좌·우 방향지시등(깜빡이)\n\n" +
-                    "<b>운전장치 조작 (전조등·와이퍼)</b>\n" +
-                    GamePad.RB + " + " + GamePad.West + "  전조등(하향등) 켜기/끄기\n" +
-                    GamePad.RB + " + " + GamePad.North + "  상향등 전환\n" +
-                    GamePad.RB + " + " + GamePad.South + "  와이퍼 켜기/끄기\n\n" +
-                    "<b>출발 요약</b>\n" +
-                    (large
-                        ? GamePad.LB + " 밟고 " + GamePad.West + " 시동 → " + GamePad.North + " 벨트 → 공기압 5.5bar↑\n→ 2단 → 십자키 ← 깜빡이 → " + GamePad.South + " 주차브레이크 해제 → 반클러치 출발"
-                        : (auto
-                            ? "P단에서 " + GamePad.West + " 시동 → " + GamePad.North + " 벨트 → " + GamePad.Start + " 기기조작 완료\n→ " + GamePad.LT + " 밟고 D단 → 십자키 ← 깜빡이 → " + GamePad.South + " 주차브레이크 해제 → 출발"
-                            : GamePad.LB + " 밟고 " + GamePad.West + " 시동 → " + GamePad.North + " 벨트 → " + GamePad.Start + " 기기조작 완료\n→ 1단 → 십자키 ← 깜빡이 → " + GamePad.South + " 주차브레이크 해제 → 반클러치 출발"));
-
-                GUI.Label(new Rect(rc.x + 40, rc.y + 68, w * 0.5f - 45, h - 84), pl, body);
-                GUI.Label(new Rect(rc.x + w * 0.5f + 15, rc.y + 68, w * 0.5f - 45, h - 84), pr, body);
-                return;
+                yl = Group(x, yl, cw, "핸들과 페달", new Line("핸들", "왼쪽 스틱 ←→"), new Line("핸들 똑바로", "L3"), new Line("가속 (당긴 만큼)", GamePad.RT), new Line("브레이크 (당긴 만큼)", GamePad.LT));
+                yl = auto ? Group(x, yl, cw, "변속", new Line("P, R, N, D 한 칸씩", "십자키 ↑", "↓")) : Group(x, yl, cw, "클러치와 변속", new Line("클러치 (당긴 만큼)", "오른쪽 스틱 ↓"), new Line("클러치 끝까지", GamePad.LB), new Line("클러치 그 자리에 고정", GamePad.RB), new Line("기어 한 단씩", "십자키 ↑", "↓"));
+                yr = Group(x + cw + 44, yr, cw, "스위치", new Line("시동", GamePad.West), new Line("안전벨트", GamePad.North), new Line("주차브레이크", GamePad.South), new Line("비상등", GamePad.East), new Line("깜빡이", "십자키 ←", "→"), new Line("전조등", GamePad.RB, GamePad.West), new Line("상향등", GamePad.RB, GamePad.North), new Line("와이퍼", GamePad.RB, GamePad.South));
+                yr = Group(x + cw + 44, yr, cw, "화면", new Line("둘러보기", "오른쪽 스틱 ←→"), new Line("시점 바꾸기", "R3"), new Line("시험 시작, 멈춤", GamePad.Start));
             }
+            else
+            {
+                yl = Group(x, yl, cw, "핸들과 페달", new Line("가속", N(K.W), "↑"), new Line("브레이크", N(K.S), "↓"), new Line("핸들 (둘 다 누르면 잡고 있기)", N(K.A), N(K.D)), new Line("마우스 핸들 켜고 끄기", N(K.T)));
+                yl = auto ? Group(x, yl, cw, "변속 (브레이크를 밟고)", new Line("레버 한 칸 위로 (P→R→N→D)", N(K.F)), new Line("P, R, N, D 바로 넣기", N(K.Z), N(K.R), N(K.N), "1"))
+                    : Group(x, yl, cw, "클러치와 변속", new Line("클러치 (떼면 천천히 올라옴)", N(K.LShift)), new Line("클러치 그 자리에 고정", N(K.LCtrl)), new Line("기어 한 단 위로, 아래로", N(K.F), N(K.Z)), new Line("기어 바로 넣기", "1", large ? "~ 6" : "~ 5", N(K.R), N(K.N)));
+                yl = Group(x, yl, cw, "둘러보기", new Line("왼쪽, 오른쪽 보기", N(K.Comma), N(K.Period)), new Line("마음대로 둘러보기", "마우스 오른쪽 단추 끌기"), new Line("확대", "휠"));
+                var sw = new List<Line> { new Line("시동", N(K.I)), new Line("안전벨트", N(K.B)), new Line("주차브레이크", N(K.P), "Space"), new Line("왼쪽, 오른쪽 깜빡이", N(K.Q), N(K.E)), new Line("비상등", N(K.H)), new Line("전조등, 상향등", N(K.L), N(K.K)), new Line("와이퍼", N(K.J)) }; if (large) sw.Add(new Line("배기브레이크", N(K.X)));
+                yr = Group(x + cw + 44, yr, cw, "스위치", sw.ToArray());
+                yr = Group(x + cw + 44, yr, cw, "화면과 진행", new Line("시점 바꾸기", N(K.C)), new Line("거울 화면, 위에서 보기", N(K.V), N(K.M)), new Line("길 안내", N(K.G)), new Line("시험 시작", "Enter"), new Line("다시 하기", "Backspace"), new Line("멈춤", "Esc"));
+            }
+            float fy = Mathf.Max(yl, yr) + 14; if (fy > rc.yMax - 84) fy = rc.yMax - 84; HLine(x, fy, w, Ink, 1.5f);
+            string go = large ? "클러치 밟고 시동 → 안전벨트 → 공기압 5.5bar → 2단 → 왼쪽 깜빡이 → 주차브레이크 풀기 → 클러치를 천천히 떼며 출발" : auto ? "P 에서 시동 → 안전벨트 → 브레이크 밟고 D → 왼쪽 깜빡이 → 주차브레이크 풀기 → 브레이크를 떼면 출발" : "클러치 밟고 시동 → 안전벨트 → 1단 → 왼쪽 깜빡이 → 주차브레이크 풀기 → 클러치를 천천히 떼며 출발";
+            string ban = "실격: 안전벨트 미착용, 연석·구조물에 닿음, " + (large ? "중앙선 넘음, 경사로에서 1m 넘게 밀림" : "신호 위반, 경사로에서 1m 넘게 밀림, 직각주차 확인선을 밟지 않음") + (pad ? "" : "   ·   키는 설정에서 바꿀 수 있습니다");
+            Txt(new Rect(x, fy + 8, w, 26), "<b>출발 순서</b>   " + go, 15, Ink); Txt(new Rect(x, fy + 34, w, 26), ban, 15, Red);
+        }
 
-            string left =
-                "<b>페달·핸들</b>\n" +
-                "W / ↑  가속 페달\n" +
-                "S / ↓  브레이크 페달\n" +
-                "A · D / ← · →  핸들 (둘 다 누르면 잡고 있기, 놓으면 풀림)\n" +
-                (auto
-                    ? "\n<b>자동변속기 (클러치 없음)</b>\n" +
-                      "Z  주차단(P)   ·   R  후진(R)\n" +
-                      "N 또는 0  중립(N)   ·   1  주행(D)\n" +
-                      "※ P에서 빼거나 R↔D 전환 시 브레이크(S)를 밟고 변속\n\n"
-                    : "Left Shift  클러치 밟기 (떼면 천천히 올라옴)\n" +
-                      "Left Ctrl  클러치 위치 고정 (반클러치 유지)\n\n" +
-                      "<b>수동변속 (클러치를 끝까지 밟고)</b>\n" +
-                      (large ? "1~6 전진 기어" : "1~5 전진 기어") + " · R 후진 · N(또는 0) 중립\n\n") +
-                "<b>스위치·운전장치</b>\n" +
-                "I 시동 · P 주차(사이드)브레이크 · B 안전벨트\n" +
-                "Q 좌측 깜빡이 · E 우측 깜빡이 · H 비상등\n" +
-                "L 전조등(하향) · K 상향등 전환 · J 와이퍼" +
-                (large ? " · X 배기브레이크" : "");
+        float Group(float x, float y, float w, string title, params Line[] lines)
+        {
+            Txt(new Rect(x, y + 8, w, 26), title, 16, Soft, TextAnchor.MiddleLeft, true); y += 36; HLine(x, y, w, Ink);
+            foreach (var l in lines)
+            {
+                Txt(new Rect(x + 2, y, w, 33), l.Text, 16, Ink); float cx = x + w;
+                for (int i = l.Caps.Length - 1; i >= 0; i--) { float kw = Mathf.Max(30f, Wide(l.Caps[i], 14, true) + 16f); cx -= kw; Cap(new Rect(cx, y + 5, kw, 24), l.Caps[i], 14); cx -= 6; }
+                y += 33; HLine(x, y, w, Rule);
+            }
+            return y + 4;
+        }
 
-            string right =
-                "<b>화면·진행</b>\n" +
-                "C 시점(운전석 / 3인칭 / 위) · V 미러 · M 탑뷰 · G 길 안내\n" +
-                "마우스 우클릭 드래그: 둘러보기 · 휠: 확대\n" +
-                "F11 전체 화면 / 창 모드 (테두리 드래그 크기 조절)\n" +
-                "Enter 시험 시작 · Backspace 다시 · Esc 메뉴\n\n" +
-                "<b>출발 및 주의사항</b>\n" +
-                (large
-                    ? "1. 클러치 밟고 시동(I) · 벨트(B) → 공기압 5.5bar↑ 대기\n2. 2단 변속 → 좌측 깜빡이(Q) → 주차브레이크 해제(P)\n3. 반클러치로 출발, 차로 진입 후 깜빡이 소등\n"
-                    : (auto
-                        ? "1. P단에서 시동(I) · 벨트(B) → Enter로 기기조작 2항목 수행\n2. 브레이크(S) 밟고 D단(1) → 좌측 깜빡이(Q) → 주차브레이크 해제(P)\n3. 브레이크를 떼면 스르륵 출발, 차로 진입 후 깜빡이 소등\n"
-                        : "1. 클러치 밟고 시동(I) · 벨트(B) → Enter로 기기조작 2항목 수행\n2. 1단 변속 → 좌측 깜빡이(Q) → 주차브레이크 해제(P)\n3. 반클러치로 부드럽게 출발, 차로 진입 후 깜빡이 소등\n")) +
-                "\n<b>실격 주의</b>: 안전벨트 미착용, 연석 접촉·승월, 구조물 충돌, 직각주차 확인선 미접촉·경사로 미정지" +
-                (large ? ", 중앙선을 넘어감" : ", 신호 위반, 가속코스 미변속(수동)\n<b>차로 준수</b>: 중앙선·차선·길가장자리선에 바퀴가 닿을 때마다 -15점");
-
-            GUI.Label(new Rect(rc.x + 40, rc.y + 68, w * 0.5f - 45, h - 84), left, body);
-            GUI.Label(new Rect(rc.x + w * 0.5f + 15, rc.y + 68, w * 0.5f - 45, h - 84), right, body);
+        // ───────────────── 안내문 속 키 이름 ─────────────────
+        /// <summary>키보드면 바꾼 키 이름으로, 패드를 쓰고 있으면 패드 버튼 이름으로 바꾼다.</summary>
+        static string Keys(string s)
+        {
+            if (!GamePad.Active) return Options.Keys(s);
+            string fnL = GamePad.RB + "+" + GamePad.West, fnK = GamePad.RB + "+" + GamePad.North, fnJ = GamePad.RB + "+" + GamePad.South;
+            return s.Replace("2단(2)", "2단(십자키 ↑ 두 번)").Replace("1단(1)", "1단(십자키 ↑)").Replace("D단(1)", "D단(십자키 ↑)").Replace("D(1)", "D(십자키 ↑)").Replace("후진(R)", "후진(R단)")
+                .Replace("(I)", "(" + GamePad.West + ")").Replace("(B)", "(" + GamePad.North + ")").Replace("(Shift)", "(" + GamePad.LB + ")").Replace("(S)", "(" + GamePad.LT + ")").Replace("(W)", "(" + GamePad.RT + ")")
+                .Replace("(P)", "(" + GamePad.South + ")").Replace("(H)", "(" + GamePad.East + ")").Replace("(Z)", "(십자키 ↓)").Replace("(N)", "(십자키)").Replace("(0)", "(십자키)")
+                .Replace("(Q/E)", "(십자키 ←/→)").Replace("(Q)", "(십자키 ←)").Replace("(E)", "(십자키 →)")
+                .Replace("(L)", "(" + fnL + ")").Replace("(K)", "(" + fnK + ")").Replace("(J)", "(" + fnJ + ")").Replace("(L·K)", "(" + fnL + ", " + fnK + ")").Replace("(Q·E)", "(십자키 ←/→)")
+                .Replace("<b>Enter</b>", "<b>" + GamePad.Start + "</b>").Replace("(Esc: 메뉴)", "(" + GamePad.Start + ": 메뉴)");
         }
     }
 }

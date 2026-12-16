@@ -44,10 +44,10 @@ namespace BusSim
             hillTop = new MeshKit.Batch(MeshTools.Surface("concrete")) { CastShadows = true };
             grass = new MeshKit.Batch(MeshTools.Surface("grass"));
             curb = new MeshKit.Batch(MeshTools.Surface("curb"));
-            yellow = new MeshKit.Batch(MeshKit.Lit(new Color(0.78f, 0.53f, 0.08f), 0.1f));
-            white = new MeshKit.Batch(MeshKit.Lit(new Color(0.70f, 0.70f, 0.68f), 0.1f));
-            confirm = new MeshKit.Batch(MeshKit.Lit(new Color(0.80f, 0.80f, 0.80f), 0.1f));
-            black = new MeshKit.Batch(MeshKit.Lit(new Color(0.10f, 0.10f, 0.10f), 0.1f));
+            yellow = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.88f, 0.60f, 0.08f), 0.55f));
+            white = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.84f, 0.84f, 0.82f), 0.75f));
+            confirm = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.80f, 0.80f, 0.80f), 0.45f));
+            black = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.10f, 0.10f, 0.10f), 0.4f));
 
             PaintBatches();
             var outer = Round(new[] { V(-0.4f, -5f), V(85.2f, -5f), V(85.2f, 47.2f), V(95.5f, 47.2f), V(95.5f, 75.3f), V(13f, 75.3f), V(9.1f, 60f), V(8f, 52f), V(8.2f, 45f), V(4.5f, 40f), V(-0.4f, 33f) },
@@ -88,6 +88,7 @@ namespace BusSim
             Routes();
 
             foreach (var l in C.Legs) C.RouteLength += l.Length;
+            RoadDetails();
             C.Center = new Vector3(SiteW * 0.5f, 0f, SiteH * 0.5f);
             C.Extent = SiteW;
             return C;
@@ -148,7 +149,7 @@ namespace BusSim
 
         void Island(List<Vector2> poly, bool green)
         {
-            C.Islands.Add(new Area(poly));
+            C.Islands.Add(new Area(poly)); if (green) lawns.Add(new Area(MeshKit.Offset(poly, 0.22f * (Geo.SignedArea(poly) > 0 ? 1f : -1f))));
             Curb(poly, true);
             float sg = Geo.SignedArea(poly) > 0 ? 1f : -1f;
             MeshKit.AddPolygon(green ? grass : concrete, MeshKit.Offset(poly, 0.17f * sg), Flat, green ? CurbH + 0.03f : CurbH - 0.005f);

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BusSim
 {
-    /// <summary>표지판·신호등·가드레일과 시험장 주변 풍경.</summary>
+    /// <summary>표지판·신호등·가드레일과 시험장 담장 안팎의 옹벽·울타리·나무. 건물·큰길·자동차는 CourseCity.cs 에 있다.</summary>
     public partial class CourseBuilder
     {
         static Material Steel { get { return MeshKit.Lit(new Color(0.55f, 0.56f, 0.57f), 0.55f); } }
@@ -57,7 +57,7 @@ namespace BusSim
         {
             foreach (var b in stone) b.Build("StoneWall", root);
             deck.Build("Deck", root);
-            Mountains(520f, 62f, 5, new Color(0.30f, 0.38f, 0.36f)); Mountains(760f, 120f, 9, new Color(0.45f, 0.54f, 0.60f));
+            Hills();
         }
 
         /// <summary>용인 시험장을 둘러싼 돌 옹벽. 높이는 h0 에서 h1 로 바뀐다.</summary>
@@ -163,13 +163,10 @@ namespace BusSim
             for (float s = 0.3f; s < len; s += 3f) foreach (float side in new[] { -r, r }) Pole(a + d * s + n * side, 2.5f, 0.05f, Steel, "통로 기둥");
         }
 
-        static readonly Color[] CarColors = { new Color(0.9f, 0.9f, 0.9f), new Color(0.12f, 0.12f, 0.13f), new Color(0.5f, 0.52f, 0.55f), new Color(0.35f, 0.08f, 0.08f), new Color(0.15f, 0.22f, 0.4f), new Color(0.95f, 0.95f, 0.93f) };
-        void ParkedRow(float x0, float x1, float y, float z) { for (float x = x0; x < x1; x += 2.75f) if (rnd.NextDouble() > 0.25) Car(new Vector3(x, z, y), 0f, CarColors[rnd.Next(CarColors.Length)]); }
-
         Material[] leafs; Mesh shrubM; Mesh[] crownsM;
         void Greens()
         {
-            leafs = new[] { MeshTools.Leaves(new Color(0.20f, 0.31f, 0.10f)), MeshTools.Leaves(new Color(0.36f, 0.19f, 0.11f)), MeshTools.Leaves(new Color(0.33f, 0.38f, 0.13f)) };
+            leafs = new[] { MeshTools.Leaves(new Color(0.20f, 0.31f, 0.10f)), MeshTools.Leaves(new Color(0.15f, 0.25f, 0.10f)), MeshTools.Leaves(new Color(0.33f, 0.38f, 0.13f)) };
             shrubM = MeshTools.LeafCloud(new[] { new Vector4(0, 0, 0, 1f) }, 260, 0.26f, 0.85f, 1);
             crownsM = new Mesh[4];
             for (int k = 0; k < 4; k++)
@@ -193,8 +190,7 @@ namespace BusSim
         void YonginLarge()
         {
             Land(); Greens();
-            MeshKit.AddRect(deck, new Frame(V(48f, 77.3f), N), 0, 52f, 0, 26f, Flat, -0.03f);
-            MeshKit.AddRect(deck, new Frame(V(85.2f, 36f), N), 0, 22f, 0, 42f, Flat, -0.04f);
+            Deck(48f, 77.3f, 52f, 28f, -0.03f); Deck(85.2f, 36f, 31f, 42f, -0.04f); Deck(40f, 103f, 66f, 22f, -0.045f);
             StoneWall(V(9f, 77.6f), V(48.5f, 77.4f), 1.9f, 1.5f); Rail(V(49.5f, 77.2f), V(95f, 77.2f));
             Canopy(49f, 97f, 78.2f, 86f, 3.9f, new Color(0.78f, 0.86f, 0.90f)); ParkedRow(52f, 95f, 82f, 0f);
             Building(new Vector3(107f, 0, 66f), new Vector3(16f, 13f, 44f), 4, null); Building(new Vector3(72f, 0, 112f), new Vector3(56f, 14f, 14f), 4, "용인운전면허시험장");
@@ -208,6 +204,7 @@ namespace BusSim
             foreach (var q in new[] { V(26.5f, 60f), V(27.5f, 56f), V(46f, 55f), V(47f, 46.5f), V(80f, 62f), V(55f, 64.6f), V(72.5f, 8.5f), V(33f, 29f), V(45f, 26f), V(22f, 12f) }) Shrub(q, 1.1f);
             for (float x = 33f; x < 45f; x += 1.6f) Shrub(V(x, 29.6f), 0.55f);
             Grove(70, -42f, -4f, -35f, 85f, 1.0f, 1.9f); Grove(22, -9f, 3f, 43f, 84f, 0.9f, 1.4f); Grove(75, -10f, 92f, -45f, -9.5f, 1.0f, 1.9f); Grove(20, 90f, 112f, -30f, 34f, 0.9f, 1.5f); Grove(14, 14f, 46f, 80f, 92f, 0.8f, 1.2f);
+            Grove(60, -70f, 30f, 92f, 150f, 1.0f, 1.8f); Block(58f, 168f, new Vector3(26f, 14f, 16f), 4, "brick"); Block(96f, 176f, new Vector3(32f, 21f, 18f), 6, "mid"); City(136f, 0f, 78f);
             EndLand();
         }
 
@@ -217,9 +214,9 @@ namespace BusSim
             Land(); Greens();
             StoneWall(V(0f, 101.6f), V(52.8f, 101.6f), 2.3f, 2.9f); StoneWall(V(52.8f, 101.6f), V(52.8f, 62f), 2.9f, 1.7f); StoneWall(V(52.8f, 62f), V(52.8f, 20f), 1.7f, 0.5f);
             StoneWall(V(38.1f, 85.4f), V(52.6f, 85.4f), 1.3f, 1.3f); StoneWall(V(38.1f, 85.4f), V(38.1f, 101.3f), 1.3f, 1.3f); // 북동쪽 높은 화단
-            MeshKit.AddRect(deck, new Frame(V(38.2f, 85.5f), N), 0, 14.5f, 0, 16f, Flat, 1.28f);
+            Deck(38.2f, 85.5f, 14.5f, 16f, 1.28f);
             foreach (float x in new[] { 40f, 43f, 48f }) Car(new Vector3(x, 1.3f, 89f), 0f, CarColors[rnd.Next(CarColors.Length)]);
-            MeshKit.AddRect(deck, new Frame(V(-6f, 101.8f), N), 0, 80f, 0, 24f, Flat, 2.3f); ParkedRow(3f, 33f, 108f, 2.35f); ParkedRow(40f, 52f, 108f, 2.35f); ParkedRow(4f, 60f, 118f, 2.35f);
+            Deck(-6f, 101.8f, 80f, 24f, 2.3f); ParkedRow(3f, 33f, 108f, 2.35f); ParkedRow(40f, 52f, 108f, 2.35f); ParkedRow(4f, 60f, 118f, 2.35f);
             GreenFence(V(0f, 101.9f), V(52.8f, 101.9f), 2.7f, 1.6f, false); GreenFence(V(53.1f, 101f), V(53.1f, 24f), 2.2f, 1.5f, false);
             GreenFence(V(-0.2f, 9f), V(-0.2f, 93f), 0f, 2.1f, true); Tires(V(0.1f, 94.5f), V(1.6f, 99.2f), V(6f, 101f));
             Building(new Vector3(82f, 0, 62f), new Vector3(26f, 14.5f, 70f), 4, null);
@@ -237,6 +234,7 @@ namespace BusSim
             for (float y = 13f; y < 74f; y += 4.5f) Shrub(V(40.4f + (float)rnd.NextDouble(), y), 0.6f + (float)rnd.NextDouble() * 0.5f);
             foreach (var q in new[] { V(12f, 73.5f), V(16.5f, 73f), V(25.5f, 68.5f), V(12f, 15f), V(23.5f, 15.5f), V(11.5f, 52f), V(25.6f, 52f), V(11.5f, 35f), V(25.6f, 35f) }) Shrub(q, 0.9f);
             Grove(26, -34f, -4f, -10f, 98f, 0.9f, 1.4f); Grove(18, 56f, 66f, -4f, 48f, 0.8f, 1.2f); Grove(34, -30f, 70f, -50f, -16f, 0.9f, 1.5f); Grove(34, -30f, 90f, 132f, 170f, 1.0f, 1.7f);
+            Grove(60, -95f, -34f, -40f, 140f, 1.0f, 1.8f); City(117f, 0f, 100f);
             EndLand();
         }
 
@@ -253,49 +251,6 @@ namespace BusSim
             for (int k = 0; k < 3; k++)
                 MeshKit.Prim(PrimitiveType.Cylinder, root, Geo.To3(p, 3.0f * s) + Quaternion.Euler(0, k * 120f, 0) * new Vector3(0.35f, 0f, 0f) * s, new Vector3(0.09f, 0.7f, 0.09f) * s, bark, Quaternion.Euler(0, k * 120f, -32f));
             Foliage(crowns[rnd.Next(crowns.Length)], leaf, Geo.To3(p, 0f), Vector3.one * s);
-        }
-        void Car(Vector3 p, float yaw, Color c)
-        {
-            if (C != null) C.AddBoxWalls(new Vector2(p.x, p.z), 1.8f, 4.4f, "주차된 차량");
-            var go = new GameObject("Car").transform; go.SetParent(root, false); go.localPosition = p; go.localRotation = Quaternion.Euler(0, yaw, 0);
-            var paint = MeshKit.Lit(c, 0.75f); var glass = MeshKit.Lit(new Color(0.05f, 0.07f, 0.09f), 0.95f); var tire = MeshKit.Lit(new Color(0.04f, 0.04f, 0.04f), 0.1f);
-            MeshTools.Box(go, new Vector3(0, 0.62f, 0), new Vector3(1.78f, 0.62f, 4.4f), 0.22f, paint);
-            MeshTools.Box(go, new Vector3(0, 1.08f, -0.2f), new Vector3(1.5f, 0.66f, 2.3f), 0.3f, glass);
-            MeshTools.Box(go, new Vector3(0, 1.36f, -0.25f), new Vector3(1.3f, 0.1f, 1.6f), 0.05f, paint);
-            foreach (float x in new[] { -0.8f, 0.8f }) foreach (float z in new[] { -1.35f, 1.35f })
-                MeshKit.Prim(PrimitiveType.Cylinder, go, new Vector3(x, 0.32f, z), new Vector3(0.64f, 0.1f, 0.64f), tire, Quaternion.Euler(0, 0, 90));
-        }
-
-        void Building(Vector3 c, Vector3 size, int floors, string sign)
-        {
-            if (C != null) C.AddBoxWalls(new Vector2(c.x, c.z), size.x, size.z, sign ?? "시험장 건물");
-            var wall = MeshKit.Lit(new Color(0.80f, 0.79f, 0.75f), 0.15f); var glass = MeshKit.Lit(new Color(0.10f, 0.15f, 0.2f), 0.95f);
-            MeshKit.Prim(PrimitiveType.Cube, root, c + Vector3.up * size.y * 0.5f, size, wall);
-            MeshKit.Prim(PrimitiveType.Cube, root, c + Vector3.up * (size.y + 0.2f), new Vector3(size.x + 0.6f, 0.5f, size.z + 0.6f), MeshKit.Lit(new Color(0.45f, 0.46f, 0.48f), 0.3f));
-            float fh = size.y / floors;
-            for (int k = 0; k < floors; k++)
-                for (float x = -size.x * 0.5f + 1.6f; x < size.x * 0.5f - 1f; x += 3.1f)
-                    MeshKit.Prim(PrimitiveType.Cube, root, c + new Vector3(x + 0.7f, fh * (k + 0.5f), -size.z * 0.5f - 0.01f), new Vector3(2.4f, fh * 0.45f, 0.08f), glass);
-            for (int k = 0; k < floors; k++)
-                for (float z = -size.z * 0.5f + 1.6f; z < size.z * 0.5f - 1f; z += 3.1f)
-                    foreach (float side in new[] { -1f, 1f })
-                        MeshKit.Prim(PrimitiveType.Cube, root, c + new Vector3(side * (size.x * 0.5f + 0.01f), fh * (k + 0.5f), z + 0.7f), new Vector3(0.08f, fh * 0.45f, 2.4f), glass);
-            if (sign != null) MeshKit.Text(root, sign, c + new Vector3(0, size.y - 0.55f, -size.z * 0.5f - 0.12f), Quaternion.identity, 1.0f, new Color(0.08f, 0.25f, 0.5f));
-        }
-
-        void Mountains(float dist, float height, int seed, Color col)
-        {
-            var b = new MeshKit.Batch(MeshKit.Unlit(col));
-            const int n = 180;
-            for (int i = 0; i <= n; i++)
-            {
-                float a = i * Mathf.PI * 2f / n, x = Mathf.Cos(a), y = Mathf.Sin(a);
-                float h = height * (0.35f + 1.44f * Mathf.PerlinNoise(x * 2.2f + seed, y * 2.2f + seed) * Mathf.PerlinNoise(x * 5f + seed * 2, y * 5f + 13f) + 0.12f * Mathf.PerlinNoise(x * 17f + 50, y * 17f + 50));
-                Vector2 p = V(SiteW * 0.5f + x * dist, SiteH * 0.5f + y * dist);
-                b.Add(Geo.To3(p, -2f)); b.Add(Geo.To3(p + V(x, y) * height * 0.8f, h));
-            }
-            for (int k = 2; k <= n * 2; k += 2) { b.TwoSided(k - 2, k - 1, k + 1); b.TwoSided(k - 2, k + 1, k); }
-            b.Build("Mountains", root);
         }
     }
 }

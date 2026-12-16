@@ -7,7 +7,7 @@ namespace BusSim
     /// <summary>
     /// 시험장 버스 외형과 운전석. 원점 = 뒷축 중심 지면.
     /// 한국도로교통공단 「1종대형 시험 안내 영상」에 나오는 시험용 버스(흰 차체, 뒤쪽 황색·녹색 도색)를 보고 만든 모양.
-    /// 차체 바깥면은 한쪽 면만 그리므로 운전석에서는 보이지 않고, 실내는 따로 만든다.
+    /// 차체는 바깥면·안쪽면·유리 세 겹으로 그리고(Cabin.cs 의 Skin), 실내 부품은 Cabin.cs 에서 만든다.
     /// </summary>
     public partial class BusVisual : MonoBehaviour
     {
@@ -51,13 +51,13 @@ namespace BusSim
             if (s.Style == VehicleStyle.Truck)
             {
                 BuildTruck();
-                SetupHeadSpots(0.72f, front + 0.05f, 0.56f);
+                SetupHeadSpots(0.72f, front + 0.05f, 0.56f); MergeStatic();
                 return;
             }
             if (s.Style == VehicleStyle.Sedan)
             {
                 BuildSedan();
-                SetupHeadSpots(0.62f, front + 0.04f, 0.62f);
+                SetupHeadSpots(0.62f, front + 0.04f, 0.62f); MergeStatic();
                 return;
             }
 
@@ -68,6 +68,7 @@ namespace BusSim
             Interior();
             Mirrors();
             SetupHeadSpots(0.95f, front + 0.06f, 0.82f);
+            MergeStatic();
         }
 
         void SetupHeadSpots(float y, float z, float xOff)
@@ -176,7 +177,7 @@ namespace BusSim
                 var tr = Geo.Triangulate(lower);
                 for (int i = 0; i < tr.Count; i += 3) q.Tri(b0 + tr[i], b0 + tr[i + 1], b0 + tr[i + 2]);
                 var tex = MeshTools.MakeTex(2048, 656, (u, v) => PaintSide(rear + u * len, v * s.Height, sd), false);
-                MeshTools.Obj("Side", root, q.ToMesh(), MeshTools.Textured(tex, 0.72f), Vector3.zero, Quaternion.identity);
+                Skin("Side", q.ToMesh(), tex, 0.72f);
                 // 아치 테두리
                 foreach (float wz in new[] { 0f, s.Wheelbase }) ArchTrim(sd, wz);
             }
@@ -193,9 +194,12 @@ namespace BusSim
             MeshTools.Box(root, new Vector3(0, 0.62f, (front + rear) * 0.5f), new Vector3(1.0f, 0.55f, len - 0.5f), 0.05f, dark);
             foreach (float wz in new[] { 0f, s.Wheelbase }) // 바퀴집
             {
-                MeshTools.Box(root, new Vector3(0, 1.13f, wz), new Vector3(hw * 2f - 0.04f, 0.04f, 1.24f), 0.01f, dark);
-                MeshTools.Box(root, new Vector3(0, 0.76f, wz), new Vector3(1.16f, 0.78f, 1.3f), 0.02f, dark);
-                foreach (float e in new[] { -0.64f, 0.64f }) MeshTools.Box(root, new Vector3(0, 0.74f, wz + e), new Vector3(hw * 2f - 0.10f, 0.80f, 0.03f), 0.01f, dark);
+                foreach (float x in new[] { -0.92f, 0.92f })
+                {
+                    MeshTools.Box(root, new Vector3(x, 1.13f, wz), new Vector3(0.58f, 0.04f, 1.24f), 0.01f, dark);
+                    foreach (float e in new[] { -0.64f, 0.64f }) MeshTools.Box(root, new Vector3(x, 0.74f, wz + e), new Vector3(0.52f, 0.80f, 0.03f), 0.01f, dark);
+                }
+                MeshTools.Box(root, new Vector3(0, 0.66f, wz), new Vector3(1.16f, 0.58f, 1.3f), 0.02f, dark);
             }
         }
 
@@ -236,7 +240,7 @@ namespace BusSim
             for (int j = 0; j < ys.Count - 1; j++)
                 for (int i = 0; i < n; i++) { int a = j * (n + 1) + i; q.Quad(a, a + 1, a + n + 2, a + n + 1); }
             var tex = MeshTools.MakeTex(1024, 1024, (u, v) => paint((u - 0.5f) * half * 2f, v * s.Height), false);
-            MeshTools.Obj(dir > 0 ? "Front" : "Rear", root, q.ToMesh(), MeshTools.Textured(tex, 0.74f), Vector3.zero, Quaternion.identity);
+            Skin(dir > 0 ? "Front" : "Rear", q.ToMesh(), tex, 0.74f);
         }
 
         // ───────────────────── 도색(텍스처) ─────────────────────
@@ -249,7 +253,8 @@ namespace BusSim
             return dx * dx + dy * dy <= r * r;
         }
 
-        static Color Pane(float y) { return Color.Lerp(new Color(0.045f, 0.06f, 0.07f), new Color(0.10f, 0.13f, 0.15f), Mathf.InverseLerp(1.4f, 2.7f, y)); }
+        /// <summary>유리 자리. 알파 0 이면 차체 셰이더가 뚫고 유리 셰이더가 채운다.</summary>
+        static Color Pane(float y) { return new Color(0.05f, 0.06f, 0.07f, 0f); }
 
         Color PaintSide(float z, float y, int side)
         {
@@ -288,7 +293,7 @@ namespace BusSim
                     if (Mathf.Abs(z - m) < 0.012f) c = new Color(0.02f, 0.02f, 0.02f);
                 }
             }
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
 
@@ -316,7 +321,7 @@ namespace BusSim
             // 중앙 엠블럼(상표 없는 타원)
             float e = (t * t) / (0.10f * 0.10f) + (y - 1.08f) * (y - 1.08f) / (0.055f * 0.055f);
             if (e < 1f && e > 0.55f) c = new Color(0.5f, 0.52f, 0.54f);
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
 
@@ -328,7 +333,7 @@ namespace BusSim
             if (y > 0.74f && y < 1.20f && a < 0.62f) c *= Mathf.Repeat(y, 0.07f) < 0.03f ? 0.45f : 0.85f;  // 엔진룸 통풍구
             if (y < 0.62f) c = new Color(0.33f, 0.37f, 0.38f);
             if (RR(t, y, -0.92f, 0.92f, 1.82f, 2.62f, 0.10f)) c = RR(t, y, -0.87f, 0.87f, 1.87f, 2.57f, 0.08f) ? Pane(y) : new Color(0.02f, 0.02f, 0.022f);
-            c.a = 1f;
+            c.a = c.a < 0.01f ? 0f : 1f;
             return c;
         }
 
@@ -427,138 +432,41 @@ namespace BusSim
         }
         static Vector2 P(float x, float y) { return new Vector2(x, y); }
 
-        // ───────────────────── 실내 ─────────────────────
-        void Interior()
-        {
-            var dash = MeshKit.Lit(new Color(0.10f, 0.105f, 0.11f), 0.25f); var dark = MeshKit.Lit(new Color(0.045f, 0.045f, 0.05f), 0.35f);
-            var grey = MeshKit.Lit(new Color(0.42f, 0.43f, 0.44f), 0.2f); var light = MeshKit.Lit(new Color(0.66f, 0.67f, 0.66f), 0.15f);
-            var floor = MeshKit.Lit(new Color(0.20f, 0.21f, 0.22f), 0.1f); var blue = MeshKit.Lit(new Color(0.06f, 0.16f, 0.55f), 0.75f);
-            var seat = MeshKit.Lit(new Color(0.12f, 0.20f, 0.36f), 0.1f);
-            float len = front - rear, zc = (front + rear) * 0.5f;
-            Vector3 eye = DriverEye(s);
-
-            // 바닥·천장·벽
-            MeshTools.Box(root, new Vector3(0, 0.98f, zc - 0.5f), new Vector3(hw * 2 - 0.08f, 0.05f, len - 1.5f), 0.01f, floor);
-            MeshTools.Box(root, new Vector3(-0.35f, 0.98f, front - 0.6f), new Vector3(1.5f, 0.05f, 0.9f), 0.01f, floor);
-            MeshTools.Box(root, new Vector3(0, 2.93f, zc - 0.2f), new Vector3(hw * 2 - 0.3f, 0.05f, len - 0.8f), 0.02f, light);
-            foreach (int sd in new[] { -1, 1 })
-            {
-                float zEnd = sd < 0 ? front - 0.45f : s.Wheelbase + 0.68f;
-                MeshTools.Box(root, new Vector3(sd * (hw - 0.05f), 1.23f, (rear + 0.2f + zEnd) * 0.5f), new Vector3(0.05f, 0.5f, zEnd - rear - 0.2f), 0.015f, grey);
-                MeshTools.Box(root, new Vector3(sd * (hw - 0.09f), 2.80f, zc - 0.2f), new Vector3(0.12f, 0.26f, len - 0.9f), 0.05f, light);
-                for (float z = rear + 0.45f + 1.36f; z < zEnd - 0.1f; z += 1.36f)
-                    MeshTools.Box(root, new Vector3(sd * (hw - 0.05f), 2.08f, z), new Vector3(0.05f, 1.25f, 0.09f), 0.015f, dark);
-                // 앞 기둥(A필러): 앞유리 양끝
-                MeshTools.Box(root, new Vector3(sd * (hw - 0.06f), 2.08f, front - 0.60f), new Vector3(0.045f, 1.5f, 0.06f), 0.02f, dark, Quaternion.Euler(-7.4f, 0, 0));
-            }
-            // 앞문 문틀과 손잡이
-            foreach (float z in new[] { s.Wheelbase + 0.72f, s.Wheelbase + 1.22f, s.Wheelbase + 1.70f })
-                MeshTools.Box(root, new Vector3(hw - 0.05f, 1.6f, z), new Vector3(0.04f, 2.2f, 0.05f), 0.012f, dark);
-            // 앞유리 위 덮개
-            MeshTools.Box(root, new Vector3(0, 2.76f, front - 0.36f), new Vector3(hw * 2 - 0.2f, 0.28f, 0.22f), 0.07f, dash);
-            // 뒤 벽
-            MeshTools.Box(root, new Vector3(0, 1.4f, rear + 0.2f), new Vector3(hw * 2 - 0.1f, 0.85f, 0.05f), 0.02f, grey);
-
-            // 계기판: 운전자 앞은 높고 오른쪽으로 갈수록 낮게 돌아나가는 형태
-            MeshTools.Box(root, new Vector3(-0.1f, 1.30f, front - 0.33f), new Vector3(2.1f, 0.42f, 0.42f), 0.12f, dash);
-            MeshTools.Box(root, new Vector3(eye.x, 1.55f, front - 0.38f), new Vector3(0.80f, 0.26f, 0.34f), 0.10f, dash, Quaternion.Euler(-14f, 0, 0));
-            MeshTools.Box(root, new Vector3(-0.10f, 1.43f, front - 0.50f), new Vector3(0.52f, 0.32f, 0.34f), 0.08f, dash, Quaternion.Euler(-20f, 32f, 0));
-            Cluster(new Vector3(eye.x, 1.59f, front - 0.555f), Quaternion.Euler(24f, 0, 0), dark);
-            // 오른쪽 스위치판
-            var panel = new GameObject("SwitchPanel").transform; panel.SetParent(root, false);
-            panel.localPosition = new Vector3(-0.19f, 1.45f, front - 0.665f); panel.localRotation = Quaternion.Euler(20f, 32f, 0);
-            for (int i = 0; i < 12; i++)
-                MeshTools.Box(panel, new Vector3(-0.16f + (i % 6) * 0.064f, 0.045f - (i / 6) * 0.075f, 0f), new Vector3(0.05f, 0.055f, 0.02f), 0.008f, i == 2 ? redOff : dark);
-            // 채점 단말기(작은 화면)와 적·녹 경광등
-            MeshTools.Box(root, new Vector3(-0.06f, 1.69f, front - 0.50f), new Vector3(0.27f, 0.19f, 0.035f), 0.015f, dark, Quaternion.Euler(8f, 22f, 0));
-            MeshTools.Box(root, new Vector3(-0.066f, 1.69f, front - 0.519f), new Vector3(0.23f, 0.15f, 0.004f), 0.002f, MeshKit.Unlit(new Color(0.12f, 0.26f, 0.36f)), Quaternion.Euler(8f, 22f, 0));
-            MeshKit.Prim(PrimitiveType.Cylinder, root, new Vector3(0.20f, 1.575f, front - 0.48f), new Vector3(0.085f, 0.03f, 0.085f), dark);
-            okLamp = MeshKit.Prim(PrimitiveType.Cylinder, root, new Vector3(0.20f, 1.645f, front - 0.48f), new Vector3(0.078f, 0.04f, 0.078f), greenOn).GetComponent<Renderer>();
-            AlarmLamps = new[] { MeshKit.Prim(PrimitiveType.Cylinder, root, new Vector3(0.20f, 1.727f, front - 0.48f), new Vector3(0.078f, 0.04f, 0.078f), redOff).GetComponent<Renderer>() };
-            MeshKit.Prim(PrimitiveType.Cylinder, root, new Vector3(0.20f, 1.77f, front - 0.48f), new Vector3(0.08f, 0.006f, 0.08f), dark);
-
-            // 핸들
-            var mount = new GameObject("SteeringWheelMount").transform; mount.SetParent(root, false);
-            mount.localPosition = new Vector3(eye.x, 1.69f, front - 0.58f); mount.localRotation = Quaternion.Euler(-34f, 0, 0);
-            steeringWheel = new GameObject("SteeringWheel").transform; steeringWheel.SetParent(mount, false);
-            MeshTools.Obj("Rim", steeringWheel, MeshTools.Torus(0.225f, 0.0155f), dark, Vector3.zero, Quaternion.identity);
-            MeshTools.Box(steeringWheel, new Vector3(0, -0.035f, 0), new Vector3(0.15f, 0.06f, 0.13f), 0.028f, dark);
-            foreach (float a in new[] { 90f, -90f, 160f, -160f })
-                MeshTools.Box(steeringWheel, Quaternion.Euler(0, a, 0) * new Vector3(0, -0.016f, 0.14f), new Vector3(0.028f, 0.014f, 0.17f), 0.006f, dark, Quaternion.Euler(-9f, a, 0));
-            MeshTools.Box(steeringWheel, new Vector3(0, 0.014f, 0.225f), new Vector3(0.045f, 0.006f, 0.02f), 0.002f, MeshKit.Unlit(new Color(0.95f, 0.65f, 0.1f))); // 핸들 위치 표시
-            MeshKit.Prim(PrimitiveType.Cylinder, mount, new Vector3(0, -0.28f, 0), new Vector3(0.07f, 0.24f, 0.07f), dark);
-
-            // 기어 레버
-            leverPivot = new GameObject("GearLever").transform; leverPivot.SetParent(root, false); leverPivot.localPosition = new Vector3(-0.30f, 1.0f, eye.z + 0.12f);
-            MeshKit.Prim(PrimitiveType.Cylinder, leverPivot, new Vector3(0, 0.26f, 0), new Vector3(0.022f, 0.26f, 0.022f), MeshKit.Lit(new Color(0.6f, 0.6f, 0.6f), 0.8f));
-            MeshKit.Prim(PrimitiveType.Sphere, leverPivot, new Vector3(0, 0.54f, 0), Vector3.one * 0.065f, dark);
-            MeshTools.Box(root, new Vector3(-0.30f, 1.03f, eye.z + 0.12f), new Vector3(0.2f, 0.1f, 0.2f), 0.04f, dark);
-            // 페달
-            clutchP = Pedal(eye.x - 0.19f, dark); brakeP = Pedal(eye.x + 0.06f, dark); gasP = Pedal(eye.x + 0.24f, dark);
-
-            // 운전석·승객석·파란 손잡이 봉
-            Seat(new Vector3(eye.x, 1.0f, eye.z - 0.22f), dark);
-            for (float z = 4.3f; z > -2.2f; z -= 0.95f)
-                foreach (float x in new[] { -0.92f, -0.48f, 0.48f, 0.92f }) if (Mathf.Abs(z - s.Wheelbase) > 0.4f) Seat(new Vector3(x, 1.0f, z), seat);
-            foreach (var p in new[] { new Vector2(0.42f, s.Wheelbase + 0.75f), new Vector2(-0.22f, eye.z - 0.75f), new Vector2(0.42f, 3.0f), new Vector2(-0.42f, 1.2f) })
-                MeshKit.Prim(PrimitiveType.Cylinder, root, new Vector3(p.x, 1.95f, p.y), new Vector3(0.035f, 0.97f, 0.035f), blue);
-            MeshTools.Box(root, new Vector3(-0.68f, 1.42f, eye.z - 0.78f), new Vector3(0.9f, 0.8f, 0.03f), 0.01f, grey);
-        }
-
-        Transform Pedal(float x, Material m)
-        {
-            var t = new GameObject("Pedal").transform; t.SetParent(root, false); t.localPosition = new Vector3(x, 1.02f, front - 0.52f);
-            MeshTools.Box(t, new Vector3(0, 0.09f, 0), new Vector3(0.08f, 0.17f, 0.018f), 0.006f, m, Quaternion.Euler(35f, 0, 0));
-            return t;
-        }
-
-        void Seat(Vector3 p, Material m)
-        {
-            MeshTools.Box(root, p + new Vector3(0, 0.36f, 0), new Vector3(0.42f, 0.13f, 0.42f), 0.05f, m);
-            MeshTools.Box(root, p + new Vector3(0, 0.70f, -0.2f), new Vector3(0.42f, 0.66f, 0.11f), 0.05f, m, Quaternion.Euler(-8f, 0, 0));
-            MeshTools.Box(root, p + new Vector3(0, 0.16f, 0), new Vector3(0.12f, 0.32f, 0.26f), 0.02f, MeshKit.Lit(new Color(0.2f, 0.2f, 0.2f), 0.2f));
-        }
-
         void Cluster(Vector3 pos, Quaternion rot, Material dark)
         {
             var c = new GameObject("Cluster").transform; c.SetParent(root, false); c.localPosition = pos; c.localRotation = rot;
-            MeshTools.Box(c, Vector3.zero, new Vector3(0.60f, 0.20f, 0.02f), 0.01f, dark);
-            speedNeedle = Gauge(c, -0.12f, 0.085f, 12); rpmNeedle = Gauge(c, 0.08f, 0.085f, 10); airNeedle = Gauge(c, 0.225f, 0.05f, 5);
-            MeshKit.Text(root, "km/h", c.TransformPoint(new Vector3(-0.12f, -0.045f, -0.016f)), c.rotation, 0.018f, Color.white);
-            MeshKit.Text(root, "rpm", c.TransformPoint(new Vector3(0.08f, -0.045f, -0.016f)), c.rotation, 0.018f, Color.white);
-            MeshKit.Text(root, "AIR", c.TransformPoint(new Vector3(0.225f, -0.028f, -0.016f)), c.rotation, 0.014f, Color.white);
+            float mr = Mathf.Max(3000f, s.MaxRpm) / 1000f;
+            MeshTools.Box(c, Vector3.zero, new Vector3(0.62f, 0.215f, 0.02f), 0.01f, dark);
+            speedNeedle = Gauge(c, -0.155f, 0.088f, 12, 120, 20, "km/h"); rpmNeedle = Gauge(c, 0.045f, 0.088f, Mathf.RoundToInt(mr * 4f), mr, 1, "x1000rpm"); airNeedle = Gauge(c, 0.225f, 0.058f, 10, 10, 5, "AIR");
+            TelltaleRow(c, -0.094f, 0.034f, 0.011f);
         }
 
-        static Transform Gauge(Transform c, float x, float r, int ticks)
+        /// <summary>계기 하나: 눈금·숫자판과 바늘. max 까지 step 마다 숫자를 쓴다(step 이 max 보다 크면 숫자 없음).</summary>
+        Transform Gauge(Transform c, float x, float r, int ticks, float max, float step, string unit)
         {
+            int per = Mathf.Max(1, Mathf.RoundToInt(ticks * step / max));
             var tex = MeshTools.MakeTex(256, 256, (u, v) =>
             {
                 float dx = u * 2f - 1f, dy = v * 2f - 1f, d = Mathf.Sqrt(dx * dx + dy * dy);
-                if (d > 0.97f) return new Color(0.35f, 0.36f, 0.38f);
+                if (d > 1f) return new Color(0.055f, 0.057f, 0.062f);
+                if (d > 0.955f) return new Color(0.42f, 0.43f, 0.45f);
                 float a = Mathf.Atan2(dx, dy) * Mathf.Rad2Deg; // 0 = 위, 시계방향
-                float k = (a + 125f) / 250f * ticks;
-                bool tick = a > -127f && a < 127f && d > 0.74f && d < 0.90f && Mathf.Abs(k - Mathf.Round(k)) * 250f / ticks * Mathf.Deg2Rad * d < 0.022f;
-                return tick ? new Color(0.95f, 0.95f, 0.95f) : new Color(0.015f, 0.016f, 0.02f);
+                float k = (a + 125f) / 250f * ticks; int n = Mathf.RoundToInt(k); bool big = n % per == 0;
+                bool tick = a > -127f && a < 127f && d > (big ? 0.78f : 0.85f) && d < 0.92f && Mathf.Abs(k - n) * 250f / ticks * Mathf.Deg2Rad * d < (big ? 0.022f : 0.011f);
+                return tick ? new Color(0.95f, 0.95f, 0.95f) : new Color(0.012f, 0.013f, 0.016f);
             }, false);
-            var g = new GameObject("Gauge").transform; g.SetParent(c, false); g.localPosition = new Vector3(x, 0, -0.012f);
+            var g = new GameObject("Gauge").transform; g.SetParent(c, false); g.localPosition = new Vector3(x, 0.006f, -0.012f);
             MeshKit.Prim(PrimitiveType.Quad, g, Vector3.zero, new Vector3(r * 2, r * 2, 1), MeshTools.Textured(tex, 0.3f));
-            var n = new GameObject("Needle").transform; n.SetParent(g, false); n.localPosition = new Vector3(0, 0, -0.006f);
-            MeshKit.Prim(PrimitiveType.Cube, n, new Vector3(0, r * 0.36f, 0), new Vector3(r * 0.05f, r * 0.86f, 0.002f), MeshKit.Unlit(new Color(1f, 0.25f, 0.1f)));
-            return n;
-        }
-
-        // ───────────────────── 사이드미러(실시간 반사 화면) ─────────────────────
-        void Mirrors()
-        {
-            var blk = MeshKit.Lit(new Color(0.04f, 0.04f, 0.045f), 0.45f);
-            foreach (int sd in new[] { -1, 1 })
+            for (float v = 0; step < max && v <= max + 0.01f; v += step)
             {
-                Vector3 c = new Vector3(sd * (hw + 0.27f), 2.18f, front + 0.10f);
-                MeshTools.Box(root, c + new Vector3(-sd * 0.16f, 0.40f, -0.14f), new Vector3(0.045f, 0.045f, 0.46f), 0.018f, blk, Quaternion.Euler(0, sd * 48f, 0));
-                // 거울면이 운전자 눈 쪽을 향하도록 조금 돌림
-                Quaternion q = Quaternion.Euler(0, sd * 14f, 0);
-                MirrorUnit(sd, c - q * new Vector3(0, 0, 0.05f), q, 0.28f, 0.62f, 0.11f, blk);
+                float a = (-125f + 250f * v / max) * Mathf.Deg2Rad;
+                MeshKit.Text(root, v.ToString("0"), g.TransformPoint(new Vector3(Mathf.Sin(a) * r * 0.60f, Mathf.Cos(a) * r * 0.60f, -0.002f)), g.rotation, r * 0.19f, Color.white);
             }
+            MeshKit.Text(root, unit, g.TransformPoint(new Vector3(0, -r * 0.62f, -0.002f)), g.rotation, r * 0.15f, new Color(0.75f, 0.78f, 0.8f));
+            var nd = new GameObject("Needle").transform; nd.SetParent(g, false); nd.localPosition = new Vector3(0, 0, -0.006f);
+            MeshKit.Prim(PrimitiveType.Cube, nd, new Vector3(0, r * 0.36f, 0), new Vector3(r * 0.05f, r * 0.86f, 0.002f), MeshKit.Unlit(new Color(1f, 0.25f, 0.1f)));
+            MeshKit.Prim(PrimitiveType.Cylinder, nd, new Vector3(0, 0, -0.002f), new Vector3(r * 0.22f, 0.002f, r * 0.22f), mDark, Quaternion.Euler(90, 0, 0));
+            return nd;
         }
 
         public void SetMirrorTextures(Texture left, Texture right)
@@ -629,6 +537,7 @@ namespace BusSim
                     headSpotL.intensity = headSpotR.intensity = bus.HighBeam ? 3.2f : 2.0f;
                 }
             }
+            TickTelltales();
             if (okLamp != null) okLamp.sharedMaterial = bus.Belt && bus.EngineOn ? greenOn : greenOff;
         }
     }

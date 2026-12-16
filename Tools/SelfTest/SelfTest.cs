@@ -127,6 +127,69 @@ public class SelfTest : MonoBehaviour
         { var tr = GameObject.Find("ArrowLamp").transform; cam.transform.position = tr.position - tr.forward * 9f + Vector3.down * 2.5f; cam.transform.LookAt(tr.position); cam.fieldOfView = 40; yield return Fr(8); yield return Shot("c_" + tag + "_signal", 2); }
         for (int i = 0; i < 4; i++) { Vector2 q = tag == "bus" ? new[] { new Vector2(54, 34), new Vector2(66, 16), new Vector2(34, 54), new Vector2(26, 20) }[i] : new[] { new Vector2(32, 79), new Vector2(20, 38), new Vector2(47, 40), new Vector2(14, 8) }[i]; cam.transform.position = new Vector3(q.x, 22, q.y); cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = 50; yield return Shot("c_" + tag + "_z" + i, 2); } R.Rig.enabled = true;
     }
+    // 모습 점검: 운전석에서 사방, 차 바깥, 신호등·노면·주변 (-look)
+    IEnumerator LookTest()
+    {
+        foreach (var lk in new[] { LicenseKind.Class1Large, LicenseKind.Class1Manual, LicenseKind.Class2Auto })
+        {
+            Switch(lk); string t = lk == LicenseKind.Class1Large ? "bus" : lk == LicenseKind.Class1Manual ? "truck" : "sedan"; bool bus = t == "bus";
+            R.Rig.Main.fieldOfView = 68; R.StartPractice(1); yield return Fr(.3f); yield return Shot("L_" + t + "_hud", 2);
+            var cam = R.Rig.Main; var bt = B.transform; var s = B.Spec; R.Rig.enabled = false; R.enabled = false;
+            foreach (var a in new[] { (-150f, 5f), (-90f, 10f), (-50f, 8f), (0f, 10f), (50f, 8f), (90f, 10f), (150f, 5f), (0f, 45f), (0f, -40f), (60f, 45f) })
+            {
+                cam.fieldOfView = 68; cam.transform.position = bt.TransformPoint(BusVisual.DriverEye(s)); cam.transform.rotation = bt.rotation * Quaternion.Euler(a.Item2, a.Item1, 0); yield return Shot($"L_{t}_in_{a.Item1:0}_{a.Item2:0}", 2);
+            }
+            float L2 = s.Length, zc = (s.Wheelbase + s.FrontOverhang - s.RearOverhang) / 2, h = s.Height * .5f; int n = 0;
+            foreach (var d in new[] { new Vector3(.55f, .16f, .8f), new Vector3(-.6f, .2f, -.75f), new Vector3(1f, .1f, 0f), new Vector3(-.75f, .12f, .6f) })
+            { cam.transform.position = bt.TransformPoint(new Vector3(0, h, zc) + d * (L2 * .85f + 2f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0, h, zc))); cam.fieldOfView = 42; yield return Shot($"L_{t}_out{n++}", 2); }
+            foreach (var m in new[] { -1f, 1f }) { cam.transform.position = bt.TransformPoint(new Vector3(m * (s.Width * .5f + 1.1f), s.Height * .75f, s.Wheelbase + s.FrontOverhang + 1.3f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(m * s.Width * .5f, s.Height * .68f, s.Wheelbase + s.FrontOverhang * .4f))); yield return Shot($"L_{t}_mir{(m < 0 ? "L" : "R")}", 2); }
+            if (bus)
+            {
+                cam.fieldOfView = 24; cam.transform.position = bt.TransformPoint(BusVisual.DriverEye(s)); int k = 0;
+                foreach (var rp in new[] { 0, 1, 2 }) { cam.transform.LookAt(bt.TransformPoint(R.Rig.GetComponentInChildren<CameraRig>().Bus.GetComponent<BusVisual>().RoundPos(rp))); yield return Shot("L_bus_round" + k++, 2); }
+                cam.fieldOfView = 40; cam.transform.position = bt.TransformPoint(new Vector3(2.6f, 2.0f, 12.5f)); cam.transform.LookAt(bt.TransformPoint(new Vector3(0.3f, 1.9f, 7f))); yield return Shot("L_bus_round3", 2);
+            }
+            if (t == "sedan") { R.enabled = true; R.Rig.enabled = true; continue; }
+            var views = bus ? new[] { (80f, 73f, -90f), (56f, 46f, 200f), (30f, 33f, 90f), (12f, 56f, 180f), (54f, 20f, 0f), (2f, 10f, 0f), (40f, -2f, 90f), (86f, 20f, 0f), (70f, 50f, 45f), (48f, 64f, 0f) }
+                            : new[] { (46.7f, 12f, 0f), (46.7f, 70f, 0f), (33f, 60f, 0f), (20f, 78f, 90f), (3f, 60f, 180f), (20f, 4f, 0f), (12f, 4f, 90f), (30f, 92f, -90f), (3f, 12f, 0f), (33f, 20f, 180f) };
+            n = 0; foreach (var v in views) { cam.transform.position = new Vector3(v.Item1, 2.2f, v.Item2); cam.transform.rotation = Quaternion.Euler(3, v.Item3, 0); cam.fieldOfView = 60; yield return Shot($"L_{t}_view{n++}", 2); }
+            { var tr = GameObject.Find("ArrowLamp").transform; cam.transform.position = tr.position - tr.forward * 5f + Vector3.down * 1.5f; cam.transform.LookAt(tr.position); cam.fieldOfView = 34; yield return Shot($"L_{t}_signal", 2); }
+            R.enabled = true; R.Rig.enabled = true;
+        }
+        foreach (var lk in new[] { LicenseKind.Class1Large, LicenseKind.Class1Manual })
+        {
+            Switch(lk); R.Rig.Main.fieldOfView = 68; R.StartPractice(1); yield return Fr(.5f); Time.captureDeltaTime = 0; Application.targetFrameRate = -1; int f0 = Time.frameCount; float r0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - r0 < 4f) { QualitySettings.vSyncCount = 0; yield return null; } L($"FPS {lk} {(Time.frameCount - f0) / (Time.realtimeSinceStartup - r0):0}");
+        }
+        yield return UiLook();
+        foreach (var lk in new[] { LicenseKind.Class1Large, LicenseKind.Class1Manual, LicenseKind.Class2Manual }) yield return AutoClutchTest(lk);
+    }
+
+    /// <summary>메뉴·설정·조작법·멈춤·결과 화면.</summary>
+    IEnumerator UiLook()
+    {
+        GamePad.Simulated = null; Switch(LicenseKind.Class1Large); R.GoMenu(); yield return Fr(.3f); yield return Shot("U_menu_bus", 2);
+        Switch(LicenseKind.Class2Auto); R.GoMenu(); yield return Fr(4f); yield return Shot("U_menu_auto", 2);
+        R.ShowSettings = true; yield return Shot("U_settings", 2); R.ShowSettings = false; R.ShowHelp = true; yield return Shot("U_help_auto", 2); R.ShowHelp = false;
+        Switch(LicenseKind.Class1Large); R.GoMenu(); R.ShowHelp = true; yield return Shot("U_help_bus", 2); R.ShowHelp = false;
+        R.Rig.Main.fieldOfView = 68; R.StartExam(); yield return Fr(.4f); yield return Shot("U_prep", 2); R.St = SimRoot.State.Paused; yield return Shot("U_pause", 2); R.Resume();
+        R.StartPractice(1); yield return Fr(.3f); X.Log.Add(new LogEntry { Time = 61, Points = 5, Text = "정지선 앞 1m 이내에 멈추지 않음" }); X.Log.Add(new LogEntry { Time = 95, Points = 10, Text = "경사로 정지 후 30초 초과" }); X.Score = 85; yield return Fr(.4f);
+        R.Rig.CurrentMode = CameraRig.Mode.Chase; yield return Fr(1f); yield return Shot("U_chase", 2);
+        R.ExamMode = true; X.Finished = true; R.St = SimRoot.State.Result; yield return Fr(.3f); yield return Shot("U_result", 2); X.Score = 60; X.Failed = true; X.FailReason = "총점 80점 미만"; yield return Fr(.3f); yield return Shot("U_result_fail", 2); R.GoMenu();
+    }
+
+    /// <summary>자동 클러치로 출발·변속·정지해도 시동이 꺼지지 않는지.</summary>
+    IEnumerator AutoClutchTest(LicenseKind lk)
+    {
+        Application.targetFrameRate = -1; Time.captureDeltaTime = 1 / 60f; Switch(lk); Options.AutoClutch = true; V = default(PadState); Put(); R.StartPractice(lk == LicenseKind.Class1Large ? 10 : 1); yield return Fr(.5f); int first = lk == LicenseKind.Class1Large ? 2 : 1;
+        B.AirBar = 8f; foreach (float gas in new[] { .25f, .6f, 1f })
+        {
+            for (int i = 0; i < first; i++) B.StepGear(1); yield return Fr(.8f); if (B.ParkingBrake) yield return Tap(Pad.South); float back = B.Speed; V.RT = gas; Put(); float low = 9999; for (float t = 0; t < 3f; t += Time.deltaTime) { low = Mathf.Min(low, B.Rpm); yield return null; }
+            float v1 = B.SpeedKmh; B.StepGear(1); yield return Fr(1.5f); L($"AUTOCLUTCH {lk} gas {gas}: v {v1:0.0} -> {B.SpeedKmh:0.0} gear {B.GearName} lowest rpm {low:0} engine {B.EngineOn}"); V.RT = 0; V.LT = .7f; Put(); for (float t = 0; t < 8f && B.SpeedKmh > .2f; t += Time.deltaTime) yield return null; yield return Fr(.5f); Expect("auto clutch " + lk + " " + gas, B.EngineOn && v1 > 2f && B.Gear == first + 1 && B.SpeedKmh < .5f);
+            B.TryShift(0); yield return Fr(.5f); V.LT = 0; Put();
+        }
+        Options.AutoClutch = false; GamePad.Simulated = null; Time.captureDeltaTime = 0;
+    }
     IEnumerator Fr(float sec) { for (float t = 0; t < sec; t += Time.deltaTime) yield return null; }
     float laneH; Vector2 laneP;
     void Steer() { var f = new Frame(laneP, laneH); Vector2 t = f.W(0, f.S(B.Pos) + (B.Spec.Style == VehicleStyle.Bus ? 7f : 5f)) - B.Pos; float al = Mathf.DeltaAngle(B.Heading * 57.2958f, Mathf.Atan2(t.x, t.y) * 57.2958f) / 57.2958f; float want = Mathf.Clamp(Mathf.Atan(2 * B.Spec.Wheelbase * Mathf.Sin(al) / t.magnitude) * 57.2958f / B.Spec.MaxWheelAngle, -1, 1) * 900f; V.LX = Mathf.Abs(want) < 1f ? 0 : Mathf.Sign(want) * Mathf.Pow(Mathf.Abs(want) / 900f, 1 / 1.5f); }
@@ -438,6 +501,7 @@ public class SelfTest : MonoBehaviour
 
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-phonehold") >= 0) { PhoneDash.Start(); File.WriteAllText(dir + "/phone.txt", PhoneDash.Url); R.ShowPhone = true; yield return Shot2("phone_panel"); R.ShowPhone = false; var mc = R.Rig.Main; R.Rig.enabled = false; mc.transform.position = new Vector3(16f, 48f, 56f); mc.transform.rotation = Quaternion.Euler(90, 0, 0); mc.fieldOfView = 58; yield return Shot2("bus_corner_west"); mc.transform.position = new Vector3(78f, 48f, 10f); yield return Shot2("bus_corner_east"); R.Rig.enabled = true; float pt = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - pt < 900 && !File.Exists(dir + "/phone.stop")) yield return null; L("DONE"); log.Close(); Application.Quit(); yield break; }
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-audio") >= 0) { yield return AudioTest(); L("DONE"); log.Close(); Application.Quit(); yield break; }
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-look") >= 0) { yield return LookTest(); L("DONE"); log.Close(); Application.Quit(); yield break; }
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-pad") >= 0) { yield return PadTest(); L("DONE"); log.Close(); Application.Quit(); yield break; }
 
         // ---- practice spawns check across large & regular ----

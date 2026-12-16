@@ -2,8 +2,9 @@
 #   test.ps1          전체: 가상 패드 시험 + 실전 시험 2회 자동 주행과 감점 시험. 약 7~8분
 #   test.ps1 -Quick   짧게: 음성 로드, 사이렌, 패드 연결/해제, 창 크기 (화면 캡처 있음)
 #   test.ps1 -Bus     1종 대형 실전 주행 2회만. 약 3분
+#   test.ps1 -Look    모습 점검: 운전석 사방·차 바깥·신호등·주변 화면 캡처만. 약 1분
 # 시험 프로그램은 숨은 바탕화면에서 소리 없이 돈다(hidden.ps1). 작업 중인 화면에 창이 뜨지 않는다.
-param([switch]$Quick,[switch]$Bus)
+param([switch]$Quick,[switch]$Bus,[switch]$Look)
 . "$PSScriptRoot\hidden.ps1"
 $proj=Split-Path $PSScriptRoot
 $unity="C:\Program Files\Unity 6000.6.12f1\Editor\Unity.exe"
@@ -36,6 +37,7 @@ function Invoke-Sim($title,$simArgs,$sec,$runs){
 }
 $win="-screen-width","1600","-screen-height","900","-screen-fullscreen","0"
 if($Bus){ $ok=Invoke-Sim "bus" @("-batchmode","-full","-bus") 400 2 }
+elseif($Look){ $ok=Invoke-Sim "look" ($win+"-look") 150 0 }
 elseif($Quick){ $ok=Invoke-Sim "quick" ($win+"-quick") 120 0 }
 else {
   $ok1=Invoke-Sim "pad" ($win+"-pad") 240 0

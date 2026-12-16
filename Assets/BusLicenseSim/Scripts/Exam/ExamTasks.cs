@@ -313,8 +313,6 @@ namespace BusSim
         int shown = -1;
         readonly List<Renderer[]> heads = new List<Renderer[]>();
         readonly List<int> axes = new List<int>();
-        readonly Material off = MeshKit.Lit(new Color(0.10f, 0.10f, 0.10f), 0.6f);
-        readonly Material[] on = { MeshKit.Unlit(new Color(1f, 0.1f, 0.05f)), MeshKit.Unlit(new Color(1f, 0.75f, 0.05f)), MeshKit.Unlit(new Color(0.1f, 1f, 0.45f)), MeshKit.Unlit(new Color(0.1f, 1f, 0.45f)) };
 
         public void Add(Renderer[] lamps, int axis) { heads.Add(lamps); axes.Add(axis); }
         public void Reset() { t = Random.Range(0f, Cycle); Apply(); }
@@ -342,7 +340,7 @@ namespace BusSim
                 for (int k = 0; k < 4; k++)
                 {
                     bool lit = (k == 0 && s == Signal.Red) || (k == 1 && s == Signal.Yellow) || (k >= 2 && s == Signal.Green);
-                    heads[i][k].sharedMaterial = lit ? on[k] : off;
+                    heads[i][k].sharedMaterial = CourseBuilder.Lamp(k, lit);
                 }
             }
         }

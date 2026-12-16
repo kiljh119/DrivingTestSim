@@ -24,19 +24,19 @@
    - "한국어 음성이 없습니다"라고 나오면 Windows **설정 → 시간 및 언어 → 음성**에서 한국어 음성을 추가하고 다시 실행하세요.
 4. `DrivingTestSim.exe`를 더블클릭합니다.
    - 파란색 "Windows의 PC 보호" 창이 뜰 수 있습니다. 서명하지 않은 개인 제작 프로그램이라 나오는 안내입니다. 이 페이지에서 받은 파일이 맞으면 **추가 정보 → 실행**을 누르세요.
-5. 위쪽에서 면허를 고르고 **실전 시험** 또는 **과제별 연습**을 누릅니다.
+5. 응시표에서 면허를 고르고 **시험 시작**을 누르거나, 오른쪽 **과제별 연습**에서 과제를 고릅니다.
 
 지울 때는 폴더를 통째로 지우면 됩니다.
 
 ### 길을 모르겠으면
 노면의 **파란 화살 표시**를 따라가고 화면 위의 **"14m 앞 좌회전"** 안내를 보세요. 실제 시험장에는 없는 연습 도움 기능입니다.
-시작 메뉴의 **길 안내** 버튼이나 **G** 키로 끄면 실제 시험장처럼 노면의 흰 화살표·유도선과 표지판만 보고 달립니다.
+시작 메뉴의 **설정 → 길 안내**나 **G** 키로 끄면 실제 시험장처럼 노면의 흰 화살표·유도선과 표지판만 보고 달립니다.
 
 ### 패드로 하려면
 패드를 USB나 블루투스로 연결하면 자동으로 인식하고 안내도 패드 버튼으로 바뀝니다. [패드 조작법](#콘솔-패드)
 
 ### 폰·아이패드로 하려면
-같은 와이파이에 연결하고 시작 메뉴의 **폰·아이패드 연결**을 누른 뒤 QR 코드를 찍으면 됩니다. [자세한 방법](#폰아이패드-대시보드)
+같은 와이파이에 연결하고 시작 메뉴의 **폰을 계기판으로**를 누른 뒤 QR 코드를 찍으면 됩니다. [자세한 방법](#폰아이패드-대시보드)
 
 ## 직접 고쳐서 만들기 (개발자용)
 1. [Unity Hub](https://unity.com/download)에서 **Unity 6000.6.12f1**을 설치합니다(Windows Build Support 포함).
@@ -82,7 +82,7 @@ Xbox, 8BitDo(X-input), PS4(DualShock 4), PS5(DualSense), 스위치 프로 패드
 | **오른쪽 스틱 ←→ / 누르기(R3)** | 고개 돌리기 / 시점 바꾸기 | 고개 돌리기 / 시점 바꾸기 |
 | **메뉴(≡)** | 시험 시작(출발지시) / 일시정지 | 시험 시작(기기조작 시작) / 일시정지 |
 
-**진동**: 시동을 걸면 엔진 떨림이 약하게 왔다가 2초쯤 뒤 잦아들고, 반클러치에서 세지며, 시동이 꺼지기 직전에는 크게 덜컹거립니다. 변속·연석·충돌 때도 울립니다. 시작 메뉴의 **진동** 버튼으로 끔 → 약하게 → 보통 → 강하게를 바꿉니다.
+**진동**: 시동을 걸면 엔진 떨림이 약하게 왔다가 2초쯤 뒤 잦아들고, 반클러치에서 세지며, 시동이 꺼지기 직전에는 크게 덜컹거립니다. 변속·연석·충돌 때도 울립니다. 시작 메뉴의 **설정 → 패드 진동**에서 끔·약하게·보통·강하게를 고릅니다.
 Xbox 방식(XInput)으로 연결된 패드만 진동합니다. 8BitDo는 X 모드로 두세요. PS·스위치 패드를 그대로 연결하면 조작은 되지만 진동은 오지 않습니다.
 
 **핸들**: 스틱을 기울인 만큼 핸들이 감깁니다. 덜 기울이면 그만큼 풀리고, 놓으면 손을 놓은 것처럼 똑바로 돌아옵니다. 빠를수록 빨리 풀리고 후진에서는 조금 느립니다. 정차 중에는 저절로 풀리지 않으니 스틱을 반대로 기울이거나 L3를 누르세요.
@@ -90,7 +90,7 @@ Xbox 방식(XInput)으로 연결된 패드만 진동합니다. 8BitDo는 X 모�
 ### 폰·아이패드 대시보드
 폰이나 아이패드를 핸들·페달·기어·스위치가 있는 계기판으로 씁니다. 앱은 설치하지 않습니다.
 1. 폰·아이패드와 컴퓨터를 **같은 공유기(와이파이)** 에 연결합니다.
-2. 시작 메뉴에서 **폰·아이패드 연결**을 누릅니다. Windows 보안 창이 뜨면 **허용**을 누릅니다(처음 한 번).
+2. 시작 메뉴에서 **폰을 계기판으로**를 누릅니다. Windows 보안 창이 뜨면 **허용**을 누릅니다(처음 한 번).
 3. 폰 카메라로 화면의 QR 코드를 비추고 뜨는 주소를 누릅니다. 주소와 접속 코드 여섯 글자를 직접 넣어도 됩니다.
 
 - **왼손**: 핸들, 깜빡이, 클러치, 기어. **오른손**: 브레이크와 가속. 그래서 브레이크를 밟은 채 기어를 넣을 수 있습니다.
@@ -104,23 +104,35 @@ Xbox 방식(XInput)으로 연결된 패드만 진동합니다. 8BitDo는 X 모�
 - 연결이 안 되면: 같은 와이파이인지(손님용 와이파이는 안 될 수 있음), Windows 보안 창에서 허용했는지 확인하세요. 화면이 자꾸 꺼지면 폰의 자동 잠금 시간을 늘리세요.
 - 같은 공유기 안의 기기만, 접속 코드가 맞을 때만 연결됩니다. 공용 와이파이에서는 쓰지 말고, 안 쓸 때는 **폰 연결 끄기**를 누르세요.
 
-### 키보드
+### 키보드와 마우스
+키가 손에 안 맞으면 **설정 → 키 바꾸기**에서 바꿀 수 있습니다. 아래는 처음 값입니다.
 
 | 키 | 기능 |
 |---|---|
 | **W / ↑** , **S / ↓** | 가속 페달 , 브레이크 페달 |
-| **A · D / ← · →** | 핸들 (좌우 최대 2.5바퀴). 놓으면 달리는 동안 저절로 풀리고, 정차 중에는 그대로 있습니다. **둘을 함께 누르면** 핸들을 잡고 있는 것처럼 각도를 유지합니다 |
+| **A · D / ← · →** | 핸들 (좌우 최대 2.5바퀴). 짧게 누르면 조금씩, 계속 누르면 빨리 감깁니다. 놓으면 달리는 동안 저절로 풀리고, 정차 중에는 그대로 있습니다. **둘을 함께 누르면** 핸들을 잡고 있는 것처럼 각도를 유지합니다 |
 | **Left Shift / Left Ctrl** | (수동) 클러치 밟기 / 현재 위치 고정 (반클러치 유지) |
+| **T** | 마우스 핸들 켜기 / 끄기. 마우스를 좌우로 움직인 만큼 감기고, 멈추면 그대로 잡고 있습니다 |
 | **1~6(소형 1~5) / R / N(0)** | (수동) 클러치를 끝까지 밟고 기어 변속 |
+| **F / Z** | (수동) 기어 한 단 위로 / 아래로. (자동) F 는 레버 한 칸씩 P→R→N→D |
 | **Z / R / N(0) / 1** | (자동) **P(주차) / R(후진) / N(중립) / D(주행)** (`P` 이탈·`R↔D`는 브레이크 `S` 밟고 변속) |
-| **I / P / B** | 시동 / 주차(사이드)브레이크 / 안전벨트 |
+| **I / P(또는 Space) / B** | 시동 / 주차(사이드)브레이크 / 안전벨트 |
 | **Q / E / H** | 좌 깜빡이 / 우 깜빡이 / 비상점멸등 |
 | **L / K / J** | 전조등(하향등) / 상향등 전환 / 와이퍼 작동 |
 | **X** | (1종 대형 전용) 배기브레이크 |
 | **G** | 길 안내(파란 표시와 방향 문구) 켜기 / 끄기 |
 | **C / V / M** | 시점(운전석 → 3인칭 → 위) / 사이드미러 표시 / 탑뷰 보조화면 |
+| **, / .** | 누르고 있는 동안 왼쪽 / 오른쪽 보기 (둘 다 누르면 뒤) |
 | 마우스 우클릭 드래그 / 휠 | 고개 돌려 둘러보기 / 확대·축소 |
-| **Enter / Backspace / Esc / F1 / F11** | 시험 시작 / 현재 과제 다시 / 메뉴 / 조작법 / 전체 화면 |
+| **Enter / Backspace / Esc / F1 / F11** | 시험 시작 / 현재 과제 다시 / 멈춤 / 조작법 / 전체 화면 |
+
+**자동 클러치**: 설정에서 켜면 변속할 때와 출발할 때 클러치를 대신 밟아 줍니다. 코스를 익힐 때 쓰고, 실제 시험에는 없는 도움이니 시험 전에는 끄고 연습하세요.
+
+### 거울
+차에 달린 거울이 실제로 비칩니다. 대형버스에는 네모난 사이드미러 아래와 앞유리 오른쪽 위에 **둥근 볼록거울**이 있어 앞바퀴 둘레와 앞범퍼 바로 앞을 볼 수 있습니다. 차에 달린 거울이 화면 밖에 있을 때만 보조 화면이 뜹니다(V 로 끄기).
+
+### 차 안 채점 화면
+계기판 옆 화면에 점수·지난 시간·지금 과제·감점 내역이 나옵니다. 뒤의 초록 등은 시동을 걸고 안전벨트를 매면 켜집니다. 실제 시험차 영상을 보고 만들었으며 작은 글씨 일부는 어림했습니다.
 
 ---
 
@@ -178,10 +190,10 @@ Build/BusLicenseSim.exe    실행 파일
 Tools/                     자동 시험(test.ps1, 창이 뜨지 않음) · 실행 파일 빌드(build.ps1) · 음성 생성(voice.ps1)
 Assets/BusLicenseSim
 ├─ Scripts/SimRoot.cs      진입점, 5종 면허 전환, 메뉴/시험/연습/일시정지 상태
-├─ Scripts/Core/           LicenseSpec Geo MeshKit MeshTools GameInput GamePad Haptics(진동) PhoneDash(폰 연결) QrCode Sfx
-├─ Scripts/Course/         CourseData CourseBuilder RegularCourseBuilder CoursePaint(노면표시·표지·신호등) CourseScenery RouteGuide(길 안내)
-├─ Scripts/Bus/            BusController BusVisual VehicleBodySmall VehicleVisualSmall
-├─ Scripts/Exam/           ExamManager ExamTasks
+├─ Scripts/Core/           LicenseSpec Geo MeshKit MeshTools GameInput Options(설정) GamePad Haptics(진동) PhoneDash(폰 연결) QrCode Sfx
+├─ Scripts/Course/         CourseData CourseBuilder RegularCourseBuilder CoursePaint(노면표시·표지·신호등) CourseScenery CourseCity(주변 건물·차·산) RouteGuide(길 안내)
+├─ Scripts/Bus/            BusController BusVisual Cabin(실내·거울) VehicleBodySmall VehicleVisualSmall
+├─ Scripts/Exam/           ExamManager ExamTasks ExamTerminal(차 안 채점 화면)
 ├─ Scripts/UI/             Hud CameraRig
 ├─ Resources/Voice/        안내 음성 wav 29개(voice.ps1 로 만듦)
 ├─ Resources/Signs/        교통표지 그림(Tools/signs.py 로 만듦)
@@ -202,3 +214,5 @@ Assets/BusLicenseSim
 - 한국도로교통공단 시험 안내 영상
 - 시험장 모습(색·화살표·유도선·신호등·표지): [1종 대형 전체 코스 항공 영상](https://www.youtube.com/watch?v=V9gGC34hcSE), [강남운전면허시험장](https://www.youtube.com/watch?v=Ucs6NGJ8LZ8), [서부운전면허시험장](https://www.youtube.com/watch?v=UMkpipRQqUU), [1종 대형 운전석 영상](https://www.youtube.com/watch?v=0qmmrSlikXE)
 - 핸들 풀림: BeamNG.drive 조향 설정 공개 자료와 비교해 조정
+- 조작 방식: [BeamNG.drive 기본 키](https://documentation.beamng.com/modding/input/default-keyboard-bindings/), [유로트럭 2 조향 설정](https://www.gamepressure.com/eurotrucksimulator2/steering-configuration/z345d6), [City Car Driving 자동 클러치](https://www.briankoponen.com/city-car-driving-thrustmaster-tmx-t150-settings/)
+- 차 안 채점 화면: [시험차 화면 영상](https://www.youtube.com/watch?v=ice_3FaGeRw), 실내: [운전석 영상](https://www.youtube.com/watch?v=kffq9Pwd7qQ), 시험장 주변: 카카오맵 로드뷰(2026년 6월)를 보고 비슷하게 만들었습니다(건물 위치와 크기는 어림).

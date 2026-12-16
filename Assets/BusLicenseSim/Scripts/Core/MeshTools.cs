@@ -11,7 +11,7 @@ namespace BusSim
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
 
         // ── 텍스처 ──
-        static float Hash(int x, int y, int s)
+        public static float Hash(int x, int y, int s)
         {
             unchecked
             {
@@ -22,7 +22,7 @@ namespace BusSim
         }
 
         /// <summary>이음매 없이 반복되는 값 노이즈(0..1).</summary>
-        static float Noise(float u, float v, int period, int seed)
+        public static float Noise(float u, float v, int period, int seed)
         {
             float x = u * period, y = v * period;
             int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
@@ -82,6 +82,20 @@ namespace BusSim
                 case "curb":
                     f = (u, v) => { float g = 0.66f + (Noise(u, v, 128, 21) - 0.5f) * 0.12f; return new Color(g, g, g * 0.97f); };
                     break;
+                case "forest": // 멀리서 본 숲: 나무 하나하나의 둥근 머리
+                    f = (u, v) =>
+                    {
+                        float d0 = 9f, id = 0f; float x = u * 22f, y = v * 22f; int cx = Mathf.FloorToInt(x), cy = Mathf.FloorToInt(y);
+                        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++)
+                        {
+                            int a = (cx + i + 22) % 22, b = (cy + j + 22) % 22; float px = cx + i + 0.2f + 0.6f * Hash(a, b, 41), py = cy + j + 0.2f + 0.6f * Hash(a, b, 42), d = (px - x) * (px - x) + (py - y) * (py - y);
+                            if (d < d0) { d0 = d; id = Hash(a, b, 43); }
+                        }
+                        float s = Mathf.Clamp01(1.12f - d0 * 1.25f) * (0.80f + 0.40f * Noise(u, v, 200, 44));
+                        return Color.Lerp(new Color(0.15f, 0.24f, 0.10f), new Color(0.30f, 0.36f, 0.15f), id) * s;
+                    };
+                    smooth = 0.0f;
+                    break;
                 default: // grass
                     f = (u, v) =>
                     {
@@ -93,9 +107,39 @@ namespace BusSim
                     smooth = 0.02f;
                     break;
             }
-            m = Textured(MakeTex(1024, 1024, f, true), smooth);
+            Globals(); bool asp = kind == "asphalt", con = kind == "concrete";
+            m = new Material(Resources.Load<Shader>("BusGround")) { mainTexture = MakeTex(1024, 1024, f, true) };
+            m.SetFloat("_Size", kind == "forest" ? 95f : 12f); m.SetFloat("_Macro", kind == "curb" ? 0.22f : asp ? 0.20f : con ? 0.24f : 0.5f);
+            m.SetFloat("_Road", asp ? 1f : con ? 0.8f : 0f); m.SetFloat("_Patch", asp ? 1f : con ? 0.45f : 0f); m.SetFloat("_Smooth", smooth);
             mats[kind] = m;
             return m;
+        }
+
+        static Texture2D noiseTex;
+        /// <summary>땅·도료·하늘 셰이더가 함께 쓰는 노이즈. R·G = 얼룩, B = 갈라진 금, A = 잔 알갱이.</summary>
+        public static void Globals()
+        {
+            if (noiseTex == null)
+            {
+                System.Func<float, float, int, int, float> fbm = (u, v, p, s) => Noise(u, v, p, s) * 0.5f + Noise(u, v, p * 2, s + 1) * 0.27f + Noise(u, v, p * 5, s + 2) * 0.15f + Noise(u, v, p * 11, s + 3) * 0.08f;
+                noiseTex = MakeTex(1024, 1024, (u, v) =>
+                {
+                    float wx = u * 7f + (fbm(u, v, 12, 71) - 0.5f) * 0.9f, wy = v * 7f + (fbm(u, v, 12, 81) - 0.5f) * 0.9f, d1 = 9f, d2 = 9f; int cx = Mathf.FloorToInt(wx), cy = Mathf.FloorToInt(wy);
+                    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++)
+                    {
+                        int a = (cx + i + 7) % 7, b = (cy + j + 7) % 7; float dx = cx + i + Hash(a, b, 91) - wx, dy = cy + j + Hash(a, b, 92) - wy, d = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                    }
+                    return new Color(fbm(u, v, 5, 61), fbm(u, v, 9, 65), Mathf.Clamp01(1f - (d2 - d1) / 0.022f), Noise(u, v, 256, 69) * 0.6f + Hash((int)(u * 1024), (int)(v * 1024), 70) * 0.4f);
+                }, true);
+            }
+            Shader.SetGlobalTexture("_BusNoise", noiseTex);
+        }
+
+        /// <summary>노면 표시 도료.</summary>
+        public static Material RoadPaint(Color c, float wear)
+        {
+            Globals(); var m = new Material(Resources.Load<Shader>("BusRoadPaint")); m.SetColor("_Color", c); m.SetFloat("_Wear", wear); return m;
         }
 
         // ── 형상 ──
@@ -200,6 +244,65 @@ namespace BusSim
                 float a = i * Mathf.PI * 2f / 48, b = j * Mathf.PI * 2f / 12;
                 return new Vector3(Mathf.Cos(b) * Mathf.Cos(a), Mathf.Sin(b), Mathf.Cos(b) * Mathf.Sin(a));
             });
+        }
+
+        /// <summary>점들을 부드럽게 잇는 둥근 관. 양 끝은 막는다.</summary>
+        public static Mesh Tube(Vector3[] p, float r, int seg)
+        {
+            var c = new List<Vector3>(); const int sub = 6;
+            for (int i = 0; i < p.Length - 1; i++)
+            {
+                Vector3 a = p[Mathf.Max(0, i - 1)], b = p[i], d = p[i + 1], e = p[Mathf.Min(p.Length - 1, i + 2)];
+                for (int k = 0; k < sub; k++)
+                {
+                    float t = k / (float)sub, t2 = t * t, t3 = t2 * t;
+                    c.Add(0.5f * (2f * b + (d - a) * t + (2f * a - 5f * b + 4f * d - e) * t2 + (3f * b - a - 3f * d + e) * t3));
+                }
+            }
+            c.Add(p[p.Length - 1]); int n = c.Count;
+            var q = new Quaternion[n]; Vector3 up = Mathf.Abs((c[1] - c[0]).normalized.y) > 0.9f ? Vector3.right : Vector3.up;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 f = (c[Mathf.Min(n - 1, i + 1)] - c[Mathf.Max(0, i - 1)]).normalized;
+                q[i] = Quaternion.LookRotation(f, up); up = q[i] * Vector3.up; // 비틀리지 않게 앞 단면의 위쪽을 이어 쓴다
+            }
+            return Grid(seg, n + 1, (i, j) =>
+            {
+                int k = Mathf.Clamp(j - 1, 0, n - 1); float a = i * Mathf.PI * 2f / seg, w = j == 0 || j == n + 1 ? 0f : r;
+                return c[k] + q[k] * new Vector3(Mathf.Cos(a) * w, Mathf.Sin(a) * w, 0);
+            }, (i, j) =>
+            {
+                int k = Mathf.Clamp(j - 1, 0, n - 1); float a = i * Mathf.PI * 2f / seg;
+                if (j == 0) return q[0] * Vector3.back; if (j == n + 1) return q[n - 1] * Vector3.forward;
+                return q[k] * new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0);
+            });
+        }
+
+        /// <summary>움직이지 않는 조각들을 재질별로 한 메시로 합친다. skip 이 참인 가지는 건드리지 않는다.</summary>
+        public static void Merge(Transform root, Func<Transform, bool> skip)
+        {
+            var groups = new Dictionary<string, List<MeshRenderer>>();
+            var stack = new Stack<Transform>(); stack.Push(root);
+            while (stack.Count > 0)
+            {
+                var t = stack.Pop();
+                if (t != root && skip(t)) continue;
+                foreach (Transform ch in t) stack.Push(ch);
+                var r = t.GetComponent<MeshRenderer>(); var f = t.GetComponent<MeshFilter>();
+                if (r == null || f == null || f.sharedMesh == null || r.sharedMaterial == null) continue;
+                string key = r.sharedMaterial.GetHashCode() + "|" + r.shadowCastingMode; List<MeshRenderer> l;
+                if (!groups.TryGetValue(key, out l)) groups[key] = l = new List<MeshRenderer>();
+                l.Add(r);
+            }
+            foreach (var l in groups.Values)
+            {
+                if (l.Count < 2) continue;
+                var ci = new CombineInstance[l.Count];
+                for (int i = 0; i < l.Count; i++) ci[i] = new CombineInstance { mesh = l[i].GetComponent<MeshFilter>().sharedMesh, transform = root.worldToLocalMatrix * l[i].transform.localToWorldMatrix };
+                var m = new Mesh { indexFormat = IndexFormat.UInt32, name = "Merged" }; m.CombineMeshes(ci, true, true); m.RecalculateBounds();
+                Obj("Merged", root, m, l[0].sharedMaterial, Vector3.zero, Quaternion.identity).GetComponent<MeshRenderer>().shadowCastingMode = l[0].shadowCastingMode;
+                foreach (var r in l) { UnityEngine.Object.Destroy(r); }
+            }
         }
 
         /// <summary>잎 무늬 카드를 흩뿌린 잎 덩어리. lobes: xyz=중심, w=반지름.</summary>

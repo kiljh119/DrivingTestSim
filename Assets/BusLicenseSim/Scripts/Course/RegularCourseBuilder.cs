@@ -29,10 +29,10 @@ namespace BusSim
             hillTop = new MeshKit.Batch(MeshTools.Surface("concrete")) { CastShadows = true };
             grass = new MeshKit.Batch(MeshTools.Surface("grass"));
             curb = new MeshKit.Batch(MeshTools.Surface("curb"));
-            yellow = new MeshKit.Batch(MeshKit.Lit(new Color(0.78f, 0.53f, 0.08f), 0.1f));
-            white = new MeshKit.Batch(MeshKit.Lit(new Color(0.70f, 0.70f, 0.68f), 0.1f));
-            confirm = new MeshKit.Batch(MeshKit.Lit(new Color(0.82f, 0.82f, 0.82f), 0.1f));
-            black = new MeshKit.Batch(MeshKit.Lit(new Color(0.10f, 0.10f, 0.10f), 0.1f));
+            yellow = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.88f, 0.60f, 0.08f), 0.55f));
+            white = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.84f, 0.84f, 0.82f), 0.75f));
+            confirm = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.82f, 0.82f, 0.82f), 0.45f));
+            black = new MeshKit.Batch(MeshTools.RoadPaint(new Color(0.10f, 0.10f, 0.10f), 0.4f));
 
             PaintBatches();
             var outer = Round(new[] { V(1.5f, 2.9f), V(51f, 2.9f), V(51f, 83.4f), V(36.2f, 83.4f), V(36.2f, 99.7f), V(1.5f, 99.7f) }, 6, 2, 8, 1.5f, 7.5f, 7);
@@ -62,6 +62,7 @@ namespace BusSim
             Leg(0, new float[] { 0, 6.5f, 6.5f, 3, 0 }, new List<Vector2> { V(46.75f, 8f), V(46.75f, 78.3f), V(30.85f, 78.3f), V(30.85f, 40.4f), V(14f, 40.4f) });
             Leg(IndexOf<RegularTParkTask>() + 1, new float[] { 0, 3, 4.5f, 4, 4, 6.5f, 5, 5.5f, 4, 0 }, new List<Vector2> { V(16f, 40.4f), V(30.85f, 40.4f), V(30.85f, 8.1f), V(6.65f, 8.1f), V(6.65f, 78.25f), V(34.35f, 78.25f), V(34.35f, 97.8f), V(3.3f, 97.8f), V(3.3f, 4.4f), V(25f, 4.4f) });
             foreach (var l in C.Legs) C.RouteLength += l.Length;
+            RoadDetails();
             C.Center = new Vector3(SiteW * 0.5f, 0f, SiteH * 0.5f);
             C.Extent = SiteH;
             return C;
