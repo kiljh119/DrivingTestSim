@@ -91,6 +91,8 @@ namespace BusSim
         static Material Paver()
         {
             if (paver != null) return paver; MeshTools.Globals();
+            var photo = Resources.Load<Texture2D>("Tex/brick_pavement_04"); // 붉은 벽돌 보도블록 사진(Poly Haven, CC0), 2 m
+            if (photo != null) { photo.anisoLevel = 8; paver = new Material(Resources.Load<Shader>("BusGround")) { mainTexture = photo }; paver.SetFloat("_Size", 2f); paver.SetFloat("_Mix", 0f); paver.SetFloat("_Macro", 0.15f); paver.SetFloat("_Smooth", 0.1f); return paver; }
             paver = new Material(Resources.Load<Shader>("BusGround")) { mainTexture = MeshTools.MakeTex(1024, 1024, (u, v) =>
             {
                 float by = v * 30f; int row = (int)by; float bx = u * 15f + (row & 1) * 0.5f; int col = (int)bx; float fx = Mathf.Repeat(bx, 1f), fy = Mathf.Repeat(by, 1f);
@@ -105,10 +107,10 @@ namespace BusSim
 
         CourseData RunRoad(Transform parent, LicenseKind license)
         {
-            R = RoadCourse.Load(); C = R; R.License = license; R.Low = false; R.ResetSignals();
+            R = RoadCourse.Load(); C = R; R.UseCourse(SimRoot.RoadCourseName); R.License = license; R.Low = false; R.ResetSignals();
             root = new GameObject("RoadCourse").transform; root.SetParent(parent, false);
             Shader.SetGlobalTexture("_BusWear", Texture2D.blackTexture); Shader.SetGlobalVector("_BusWearRect", new Vector4(0, 0, 1e-4f, 1e-4f));
-            Surfaces(); Curbs(); Tunnel(); Rails(); Lamps(); Trees(); Hedges(); PowerLines(); Buildings(); ShopSigns(); Viaduct(); Overpass(); Signals(); Gantries();
+            Surfaces(); Curbs(); Tunnel(); Rails(); Lamps(); Trees(); Hedges(); PowerLines(); Buildings(); Viaduct(); Overpass(); Bridges(); Signals(); Furniture();
             return R;
         }
 
@@ -119,14 +121,50 @@ namespace BusSim
                 { "road", MeshTools.Surface("asphalt") }, { "walk", Paver() }, { "ground", MeshTools.Surface("grass") }, { "lot", MeshTools.Surface("concrete") }, { "far", MeshTools.Surface("forest") },
                 { "white", MeshTools.RoadPaint(new Color(0.84f, 0.84f, 0.82f), 0.6f) }, { "yellow", MeshTools.RoadPaint(new Color(0.88f, 0.60f, 0.08f), 0.5f) }, { "red", MeshTools.RoadPaint(new Color(0.52f, 0.16f, 0.12f), 0.4f) } };
             paint["whiteT"] = paint["white"]; paint["yellowT"] = paint["yellow"];
+            // 빨간 색칠 노면을 먼저, 차선은 그 위에 그린다(같은 순서로 그리면 가까이서 차선이 빨간 칠에 덮인다)
+            paint["pink"] = MeshTools.RoadPaint(new Color(0.86f, 0.38f, 0.62f), 0.3f); paint["green"] = MeshTools.RoadPaint(new Color(0.20f, 0.62f, 0.36f), 0.3f); // 노면 색깔 유도선
+            paint["red"].renderQueue = 2001; paint["pink"].renderQueue = 2001; paint["green"].renderQueue = 2001; paint["white"].renderQueue = 2002; paint["yellow"].renderQueue = 2002;
             foreach (var pt in R.Patches)
             {
-                bool t = pt.Mat.EndsWith("T"), line = t || pt.Mat == "white" || pt.Mat == "yellow" || pt.Mat == "red";
-                float lift = pt.Mat == "walk" ? 0.15f : pt.Mat == "ground" || pt.Mat == "lot" ? 0.12f : pt.Mat == "far" ? 0.05f : line ? 0.012f : 0f;
-                var v = new Vector3[pt.V.Length]; for (int i = 0; i < v.Length; i++) { Vector2 p = pt.V[i]; v[i] = Geo.To3(p, R.Ground(p) + lift - (t ? TDepth(p) : 0f)); }
-                var m = new Mesh { name = pt.Mat, indexFormat = v.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 }; m.vertices = v; m.triangles = pt.T; m.RecalculateNormals();
-                if (m.normals.Length > 0 && m.normals[0].y < 0f) { var tr = (int[])pt.T.Clone(); System.Array.Reverse(tr); m.triangles = tr; m.RecalculateNormals(); }
+                bool t = pt.Mat.EndsWith("T"), line = t || pt.Mat == "white" || pt.Mat == "yellow" || pt.Mat == "red" || pt.Mat == "pink" || pt.Mat == "green";
+                float lift = pt.Mat == "walk" ? 0.15f : pt.Mat == "ground" || pt.Mat == "lot" ? 0.12f : pt.Mat == "far" ? 0.05f : pt.Mat == "red" ? 0.012f : pt.Mat == "pink" || pt.Mat == "green" ? 0.018f : line ? 0.025f : 0f;
+                // 큰 삼각형을 잘게 나눠 땅의 굴곡을 따르게 한다(안 나누면 도로면이 차선을 덮거나 바퀴가 떠 보인다)
+                float step = pt.Mat == "far" ? 0f : pt.Mat == "ground" || pt.Mat == "lot" ? 8f : 2.5f; var V2 = new List<Vector2>(); var T2 = new List<int>(); Subdivide(pt.V, pt.T, step, V2, T2);
+                var v = new Vector3[V2.Count]; for (int i = 0; i < v.Length; i++) { Vector2 p = V2[i]; v[i] = Geo.To3(p, R.Ground(p) + lift - (t ? TDepth(p) : 0f)); }
+                var m = new Mesh { name = pt.Mat, indexFormat = v.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 }; m.vertices = v; m.triangles = T2.ToArray(); m.RecalculateNormals();
+                if (m.normals.Length > 0 && m.normals[0].y < 0f) { var tr = T2.ToArray(); System.Array.Reverse(tr); m.triangles = tr; m.RecalculateNormals(); }
                 m.RecalculateBounds(); var g = MeshTools.Obj(pt.Mat, root, m, paint[pt.Mat], Vector3.zero, Quaternion.identity); var mr = g.GetComponent<MeshRenderer>(); mr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
+
+        /// <summary>
+        /// 삼각형을 step(m) 간격으로 나눈다. 변마다 나누는 수를 그 변의 길이로만 정해서, 이웃 삼각형과 맞닿은 변이 똑같이 나뉘어 틈이 생기지 않는다
+        /// (안쪽 격자점 중 변 위의 점은 그 변의 나눔점으로 붙인다. 넓이 0 삼각형이 생겨도 그리는 데는 문제없다).
+        /// </summary>
+        static void Subdivide(Vector2[] V, int[] T, float step, List<Vector2> outV, List<int> outT)
+        {
+            if (step <= 0f) { outV.AddRange(V); outT.AddRange(T); return; }
+            var map = new Dictionary<long, int>(); System.Func<Vector2, int> add = q => { long k = ((long)Mathf.RoundToInt(q.x * 100f) << 32) ^ (uint)Mathf.RoundToInt(q.y * 100f); int id; if (!map.TryGetValue(k, out id)) { id = outV.Count; outV.Add(q); map[k] = id; } return id; };
+            System.Func<Vector2, Vector2, int> parts = (a, b) => Mathf.Clamp(Mathf.CeilToInt((b - a).magnitude / step), 1, 60);
+            for (int t = 0; t + 2 < T.Length; t += 3)
+            {
+                Vector2 a = V[T[t]], b = V[T[t + 1]], c = V[T[t + 2]]; int kab = parts(a, b), kac = parts(a, c), kbc = parts(b, c), n = Mathf.Max(kab, Mathf.Max(kac, kbc));
+                if (n == 1) { outT.Add(add(a)); outT.Add(add(b)); outT.Add(add(c)); continue; }
+                var idx = new int[n + 1, n + 1];
+                for (int i = 0; i <= n; i++) for (int j = 0; i + j <= n; j++)
+                {
+                    Vector2 q;
+                    if (j == 0) q = Vector2.Lerp(a, b, Mathf.Round(i / (float)n * kab) / kab);
+                    else if (i == 0) q = Vector2.Lerp(a, c, Mathf.Round(j / (float)n * kac) / kac);
+                    else if (i + j == n) q = Vector2.Lerp(b, c, Mathf.Round(j / (float)n * kbc) / kbc);
+                    else q = a + (b - a) * (i / (float)n) + (c - a) * (j / (float)n);
+                    idx[i, j] = add(q);
+                }
+                for (int i = 0; i < n; i++) for (int j = 0; i + j < n; j++)
+                {
+                    outT.Add(idx[i, j]); outT.Add(idx[i + 1, j]); outT.Add(idx[i, j + 1]);
+                    if (i + j + 1 < n) { outT.Add(idx[i + 1, j]); outT.Add(idx[i + 1, j + 1]); outT.Add(idx[i, j + 1]); }
+                }
             }
         }
 
@@ -154,7 +192,10 @@ namespace BusSim
                 var a = T[i - 1]; var b = T[i]; float sm = (a.S + b.S) * 0.5f; if (b.S < R.Wall0 - 1f || a.S > R.Wall1 + 1f) continue;
                 System.Func<RoadCourse.Section, float, float, Vector3> P = (q, o, dy) => { Vector2 p = q.C + q.R * o; return Geo.To3(p, R.Ground(p) - q.Depth + dy); };
                 System.Func<RoadCourse.Section, float, float, Vector3> G = (q, o, dy) => { Vector2 p = q.C + q.R * o; return Geo.To3(p, R.Ground(q.C) + dy); };
-                Face(floor, P(a, a.L - 0.2f, 0f), P(b, b.L - 0.2f, 0f), P(b, b.Rt + 0.2f, 0f), P(a, a.Rt + 0.2f, 0f), Vector3.up, UV1);
+                { // 바닥을 2 m 폭 띠로 나눠 땅 굴곡을 따른다(한 장이면 가운데가 떠서 차선을 덮는다)
+                    int nk = Mathf.Max(1, Mathf.CeilToInt((a.Rt - a.L + 0.4f) / 2f));
+                    for (int k = 0; k < nk; k++) { float u0 = k / (float)nk, u1 = (k + 1) / (float)nk; System.Func<RoadCourse.Section, float, float> O = (q, u) => Mathf.Lerp(q.L - 0.2f, q.Rt + 0.2f, u); Face(floor, P(a, O(a, u0), 0f), P(b, O(b, u0), 0f), P(b, O(b, u1), 0f), P(a, O(a, u1), 0f), Vector3.up, UV1); }
+                }
                 bool cover = sm > R.Cover0 && sm < R.Cover1, open = !cover;
                 foreach (int sd in new[] { -1, 1 })
                 {
@@ -187,8 +228,31 @@ namespace BusSim
                     }
                 }
             }
+            // 덮개 구간: 입구·출구의 베이지 벽 띠와 '강남대지하차도' 이름판, 안쪽의 가운데 벽(로드뷰 2026-07: 두 굴로 나뉜다)
+            var portal = new MeshB(); var rl = R.TunnelRail;
+            foreach (float sEnd in new[] { R.Cover0, R.Cover1 })
+            {
+                var q = T[0]; float best = 1e9f; foreach (var t in T) { float dd = Mathf.Abs(t.S - sEnd); if (dd < best) { best = dd; q = t; } }
+                Vector2 fw = new Vector2(-q.R.y, q.R.x); float flo = R.Ground(q.C) - q.Depth, topY = R.Ground(q.C) + 1.05f, bot = flo + 4.6f, o0 = q.L - 0.6f, o1 = q.Rt + 0.6f;
+                portal.Box(Geo.To3(q.C + q.R * ((o0 + o1) * 0.5f), (bot + topY) * 0.5f), new Vector3(o1 - o0, topY - bot, 0.8f), Quaternion.LookRotation(Geo.To3(fw, 0f)));
+                Vector2 c0 = q.C + q.R * o0, c1 = q.C + q.R * o1; Face(portal, Geo.To3(c0 - fw * 0.4f, bot), Geo.To3(c1 - fw * 0.4f, bot), Geo.To3(c1 + fw * 0.4f, bot), Geo.To3(c0 + fw * 0.4f, bot), Vector3.down, UV1);
+                float om = 0f, bm = 1e9f; foreach (var p in rl) { float dd = (p - q.C).sqrMagnitude; if (dd < bm) { bm = dd; om = Vector2.Dot(p - q.C, q.R); } }
+                bool entry = sEnd == R.Cover0; Vector2 face = entry ? -fw : fw; float oc = entry ? (om + q.Rt) * 0.5f : (q.L + om) * 0.5f; // 그 입구로 들어가는 쪽 굴 위
+                NamePlate("강남대지하차도", Geo.To3(q.C + q.R * oc + face * 0.42f, bot + 0.95f), face, 4.2f, 0.53f);
+            }
+            for (int i = 1; i < rl.Length; i++)
+            {
+                Vector2 p0 = rl[i - 1], p1 = rl[i]; float s0, s1, oo; RoadCourse.Section q0, q1; if (!R.InTunnel(p0, out s0, out oo, out q0) || !R.InTunnel(p1, out s1, out oo, out q1)) continue;
+                if (Mathf.Min(s0, s1) < R.Cover0 || Mathf.Max(s0, s1) > R.Cover1) continue; Vector2 n = (p1 - p0).normalized; n = new Vector2(n.y, -n.x);
+                foreach (int sd in new[] { -1, 1 })
+                {
+                    Vector2 a = p0 + n * (0.25f * sd), b = p1 + n * (0.25f * sd);
+                    Face(portal, Geo.To3(a, R.Ground(p0) - q0.Depth), Geo.To3(b, R.Ground(p1) - q1.Depth), Geo.To3(b, R.Ground(q1.C) - 0.85f), Geo.To3(a, R.Ground(q0.C) - 0.85f), Geo.To3(n * sd, 0f), UV1);
+                }
+            }
+            Put(portal, "TunnelPortal", MeshKit.Lit(new Color(0.84f, 0.82f, 0.76f), 0.15f), true);
             var tr = R.TunnelRail; for (int i = 1; i < tr.Length; i++) { Vector3 p = Geo.To3(tr[i - 1], R.Ground(tr[i - 1]) - TDepth(tr[i - 1])), q = Geo.To3(tr[i], R.Ground(tr[i]) - TDepth(tr[i])); Beam(steel, p + Vector3.up * 0.55f, q + Vector3.up * 0.55f, 0.06f, 0.3f); if (i % 2 == 0) Beam(steel, p, p + Vector3.up * 0.85f + (q - p).normalized * 0.1f, 0.1f, 0.1f); }
-            Put(floor, "TunnelFloor", MeshTools.Surface("asphalt"), false); Put(wall, "TunnelWall", MeshTools.Surface("concrete"), true); Put(tile, "TunnelTile", Tile(), true); Put(green, "TunnelStripe", MeshKit.Lit(new Color(0.12f, 0.45f, 0.30f), 0.3f), false); Put(top, "TunnelRoof", MeshKit.Lit(new Color(0.42f, 0.42f, 0.40f), 0.05f), false);
+            Put(floor, "TunnelFloor", MeshTools.Surface("asphalt"), false); Put(wall, "TunnelWall", Tile(true), true); Put(tile, "TunnelTile", Tile(false), true); Put(green, "TunnelStripe", MeshKit.Lit(new Color(0.30f, 0.31f, 0.32f), 0.2f), false); Put(top, "TunnelRoof", MeshKit.Lit(new Color(0.42f, 0.42f, 0.40f), 0.05f), false);
             Put(frame, "CanopyFrame", MeshKit.Lit(new Color(0.30f, 0.33f, 0.35f), 0.4f), true); Put(lamp, "TunnelLamps", MeshKit.Unlit(new Color(1f, 0.90f, 0.70f)), false); Put(steel, "TunnelSteel", MeshKit.Lit(new Color(0.62f, 0.64f, 0.66f), 0.5f), true);
             var gm = new Material(Resources.Load<Shader>("BusGlass")) { mainTexture = Texture2D.blackTexture }; gm.SetColor("_Tint", new Color(0.78f, 0.86f, 0.86f, 0.30f)); // 반투명 폴리카보네이트
             var gg = Put(glass, "TunnelCanopy", gm, false);
@@ -217,6 +281,12 @@ namespace BusSim
 
         void Lamps()
         {
+            if (ModelLib.Get("street_lamp").Length > 0)
+            {
+                var sc = new ModelLib.Scatter();
+                foreach (var l in R.Lamps) { Vector2 p = new Vector2(l.x, l.y), f = Geo.Fwd(l.z); sc.Add("street_lamp", Geo.To3(p, R.Ground(p) + 0.12f), Quaternion.LookRotation(Geo.To3(-f, 0f))); R.PutPole(p, 0.2f, "가로등"); }
+                sc.Build(root, "StreetLamp", SmallLayer); return;
+            }
             var b = new Bins(); var head = new Bins();
             foreach (var l in R.Lamps)
             {
@@ -260,22 +330,44 @@ namespace BusSim
         // ───────────────────── 건물 ─────────────────────
         void Buildings()
         {
-            var walls = new Dictionary<string, Bins>(); var roofs = new Bins(); var rr = new System.Random(3);
+            var walls = new Dictionary<string, Bins>(); var roofs = new Bins(); var ledge = new Bins(); var units = new Bins(); var rr = new System.Random(3);
             System.Func<string, Bins> W = k => { Bins b; if (!walls.TryGetValue(k, out b)) walls[k] = b = new Bins(); return b; };
             foreach (var bd in R.Buildings)
             {
                 var P = bd.P; if (P.Length < 3) continue; float baseH = 1e9f; Vector2 cen = Vector2.zero; foreach (var p in P) { baseH = Mathf.Min(baseH, R.Ground(p)); cen += p; } cen /= P.Length; baseH -= 0.3f;
                 float h = Mathf.Max(3f, bd.H) + 0.3f; int floors = bd.Floors > 0 ? bd.Floors : Mathf.Max(1, Mathf.RoundToInt(bd.H / 3f));
-                string kind = bd.Style == 0 ? "apt" : bd.Style == 3 ? (rr.Next(3) == 0 ? "mid" : "brick") : bd.Style == 4 ? "mid" : bd.Style == 1 ? (rr.Next(2) == 0 ? "office" : "mid") : bd.Style == 2 ? "mid" : "office";
+                if (bd.Style == 99) { if (SpecialBuilding(bd, P, baseH + 0.3f)) continue; }
+                if (bd.Style == 98 && ModelLib.Get("city_a").Length > 0) { cityBase[bd.Name.Substring(1)] = baseH + 0.2f; continue; } // 로드뷰를 보고 한 채씩 지은 건물
+                int real = bd.Style % 100; bool shop = bd.Style >= 100 && floors > 1;
+                string kind = real >= 10 && real < 16 ? "fac_" + RealKinds[real - 10] : bd.Style == 0 ? "apt" : bd.Style == 3 ? (rr.Next(3) == 0 ? "mid" : "brick") : bd.Style == 4 ? "mid" : bd.Style == 1 ? (rr.Next(2) == 0 ? "office" : "mid") : bd.Style == 2 ? "mid" : "office";
                 float longest = 0f; for (int i = 0; i < P.Length; i++) longest = Mathf.Max(longest, (P[(i + 1) % P.Length] - P[i]).magnitude);
                 for (int i = 0; i < P.Length; i++)
                 {
                     Vector2 a = P[i], b = P[(i + 1) % P.Length], e = b - a; float len = e.magnitude; if (len < 0.05f) continue; Vector2 outn = new Vector2(e.y, -e.x) / len; // 반시계 윤곽: 바깥은 오른쪽
                     string k = kind; Rect uv;
+                    if (real >= 10 && real < 16)
+                    {
+                        float us = Mathf.Max(0.25f, Mathf.Round(len / 3.2f) * 0.25f), gh = shop ? Mathf.Min(4.5f, h * 0.4f) : 0f;
+                        if (shop) Face(W("fac_shop")[cen], Geo.To3(a, baseH), Geo.To3(b, baseH), Geo.To3(b, baseH + gh), Geo.To3(a, baseH + gh), Geo.To3(outn, 0f), new Rect(0, 0, us, 1f));
+                        Face(W(k)[cen], Geo.To3(a, baseH + gh), Geo.To3(b, baseH + gh), Geo.To3(b, baseH + h), Geo.To3(a, baseH + h), Geo.To3(outn, 0f), new Rect(0, 0, us, (shop ? floors - 1 : floors) * 0.5f));
+                        Face(roofs[cen], Geo.To3(a, baseH + h), Geo.To3(b, baseH + h), Geo.To3(b - outn * 0.3f, baseH + h + 0.8f), Geo.To3(a - outn * 0.3f, baseH + h + 0.8f), Geo.To3(outn, 0f), UV1);
+                        continue;
+                    }
                     if (kind == "apt" && len < longest * 0.55f && len < 18f) { k = "aptside"; uv = new Rect(0, 0, 1, floors / 16f); }
                     else if (kind == "apt") uv = new Rect(0, 0, Mathf.Max(0.5f, Mathf.Round(len / 12f) * 0.5f), floors / 4f);
                     else uv = new Rect(0, 0, Mathf.Max(0.5f, Mathf.Round(len / 6.4f) * 0.5f), floors * 0.5f);
                     Face(W(k)[cen], Geo.To3(a, baseH), Geo.To3(b, baseH), Geo.To3(b, baseH + h), Geo.To3(a, baseH + h), Geo.To3(outn, 0f), uv);
+                    { // 입체 디테일: 아파트 긴 면은 층마다 발코니 턱과 세대 사이 벽, 다른 건물은 층 띠
+                        Quaternion fq = Quaternion.LookRotation(Geo.To3(outn, 0f)); Vector2 mid = (a + b) * 0.5f, ed = e / len; float fh = h / Mathf.Max(1, floors); var lb = ledge[cen];
+                        if (k == "apt" && len > 8f)
+                        {
+                            for (int f = 1; f < floors; f++) lb.Box(Geo.To3(mid + outn * 0.32f, baseH + f * fh - 0.08f), new Vector3(len - 1.0f, 0.16f, 0.64f), fq);
+                            int nu = Mathf.Max(1, Mathf.RoundToInt(len / 6f)); for (int u = 0; u <= nu; u++) { Vector2 c = a + ed * (0.5f + (len - 1f) * u / nu); lb.Box(Geo.To3(c + outn * 0.32f, baseH + fh + (h - fh) * 0.5f), new Vector3(0.22f, h - fh, 0.64f), fq); }
+                            lb.Box(Geo.To3(mid + outn * 0.18f, baseH + h + 0.6f), new Vector3(len, 1.2f, 0.36f), fq); // 옥상 테두리
+                        }
+                        else if (k != "apt" && k != "aptside" && floors >= 2 && len > 4f)
+                            for (int f = 1; f <= floors; f++) lb.Box(Geo.To3(mid + outn * 0.06f, baseH + f * fh - 0.05f), new Vector3(len + 0.12f, 0.12f, 0.12f), fq);
+                    }
                     Face(roofs[cen], Geo.To3(a, baseH + h), Geo.To3(b, baseH + h), Geo.To3(b - outn * 0.3f, baseH + h + 0.8f), Geo.To3(a - outn * 0.3f, baseH + h + 0.8f), Geo.To3(outn, 0f), UV1); // 난간벽
                 }
                 var poly = new List<Vector2>(P); var tri = Geo.Triangulate(poly); var rm = roofs[cen]; int v0 = rm.V.Count;
@@ -286,6 +378,14 @@ namespace BusSim
                     rm.T.Add(v0 + tri[i]); if (up) { rm.T.Add(v0 + tri[i + 2]); rm.T.Add(v0 + tri[i + 1]); } else { rm.T.Add(v0 + tri[i + 1]); rm.T.Add(v0 + tri[i + 2]); }
                 }
                 if (bd.Style == 0 && longest > 25f && h > 20f) rm.Box(Geo.To3(cen, baseH + h), new Vector3(5f, 3.5f, 5f)); // 옥상 기계실
+                if (bd.Style != 0 && floors >= 2) // 옥상: 계단실, 물탱크, 실외기
+                {
+                    var ub = units[cen]; float area = 0f; for (int i = 0; i < P.Length; i++) area += P[i].x * P[(i + 1) % P.Length].y - P[(i + 1) % P.Length].x * P[i].y; area = Mathf.Abs(area) * 0.5f;
+                    System.Func<Vector2> inside = () => { for (int t = 0; t < 12; t++) { Vector2 q = cen + new Vector2((float)rr.NextDouble() - 0.5f, (float)rr.NextDouble() - 0.5f) * Mathf.Sqrt(area) * 0.6f; if (InPoly(P, q)) return q; } return cen; };
+                    if (area > 80f) rm.Box(Geo.To3(inside(), baseH + h + 1.4f), new Vector3(3.2f, 2.8f, 3.6f), Quaternion.Euler(0, (float)rr.NextDouble() * 90f, 0));
+                    if (area > 120f && rr.Next(2) == 0) { Vector2 q = inside(); Cyl(ub, Geo.To3(q, baseH + h), 1.0f, 2.2f, 10); }
+                    int na = Mathf.Clamp((int)(area / 60f), 1, 6); for (int i = 0; i < na; i++) ub.Box(Geo.To3(inside(), baseH + h + 0.45f), new Vector3(0.9f, 0.8f, 0.45f), Quaternion.Euler(0, rr.Next(4) * 90f, 0));
+                }
                 if (bd.Style == 0 && bd.Name.Length > 0 && bd.Name.Length <= 5 && char.IsDigit(bd.Name[0])) // 아파트 동 번호: 가장 짧은 벽 위쪽
                 {
                     int bi = 0; float bl = 1e9f; for (int i = 0; i < P.Length; i++) { float l = (P[(i + 1) % P.Length] - P[i]).magnitude; if (l > 4f && l < bl) { bl = l; bi = i; } }
@@ -294,7 +394,50 @@ namespace BusSim
                 }
             }
             foreach (var kv in walls) kv.Value.Build(this, "Building", Facade(kv.Key), true);
+            CityBuildings();
             roofs.Build(this, "Roof", MeshKit.Lit(new Color(0.55f, 0.56f, 0.56f), 0.1f), true);
+            ledge.Build(this, "Ledge", MeshKit.Lit(new Color(0.86f, 0.85f, 0.82f), 0.15f), true);
+            units.Build(this, "RoofUnits", MeshKit.Lit(new Color(0.78f, 0.79f, 0.78f), 0.35f), true);
+        }
+
+        static bool InPoly(Vector2[] P, Vector2 q)
+        {
+            bool c = false; for (int i = 0, j = P.Length - 1; i < P.Length; j = i++) if ((P[i].y > q.y) != (P[j].y > q.y) && q.x < (P[j].x - P[i].x) * (q.y - P[i].y) / (P[j].y - P[i].y) + P[i].x) c = !c; return c;
+        }
+        readonly Dictionary<string, float> cityBase = new Dictionary<string, float>();
+        /// <summary>Tools/Models/city.py 가 코스 좌표 그대로 지은 건물들을 각자 바닥 높이에 놓는다.</summary>
+        void CityBuildings()
+        {
+            int n = 0;
+            foreach (var p in ModelLib.Get("city_a"))
+            {
+                float y; if (!cityBase.TryGetValue(p.Name, out y)) continue;
+                var go = new GameObject(p.Name); go.transform.SetParent(root, false); go.transform.localPosition = new Vector3(0f, y, 0f) + (Vector3)p.M.GetColumn(3); go.transform.localRotation = p.M.rotation; go.transform.localScale = p.M.lossyScale;
+                go.AddComponent<MeshFilter>().sharedMesh = p.Mesh; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = ModelLib.Mat(p.Mat); n++;
+                if (n == 1) Debug.Log("ROAD city first " + p.Name + " mesh center " + go.GetComponent<Renderer>().bounds.center);
+            }
+            Debug.Log("ROAD city parts " + n + " buildings " + cityBase.Count);
+        }
+
+        static readonly string[] RealKinds = { "alu", "stone", "glassblue", "white", "plaster", "brick" };
+
+        /// <summary>로드뷰를 보고 Blender 로 따로 만든 건물(시험장 본관 등). 이름 "#모델|정면x|정면y". 지도 윤곽의 긴 방향에 맞춰 늘리고 줄인다.</summary>
+        bool SpecialBuilding(RoadCourse.Building bd, Vector2[] P, float baseH)
+        {
+            var t = bd.Name.Substring(1).Split('|'); if (t.Length < 3) return false; string model = t[0];
+            var parts = ModelLib.Get(model); if (parts.Length == 0) return false;
+            var inv = System.Globalization.CultureInfo.InvariantCulture; Vector2 face = new Vector2(float.Parse(t[1], inv), float.Parse(t[2], inv)).normalized;
+            int li = 0; float best = 0f; for (int i = 0; i < P.Length; i++) { float l = (P[(i + 1) % P.Length] - P[i]).magnitude; if (l > best) { best = l; li = i; } }
+            Vector2 u = (P[(li + 1) % P.Length] - P[li]).normalized, v = new Vector2(-u.y, u.x); if (Vector2.Dot(v, face) < 0f) v = -v; // v = 정면
+            float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f; foreach (var p in P) { float a = Vector2.Dot(p, u), b = Vector2.Dot(p, v); u0 = Mathf.Min(u0, a); u1 = Mathf.Max(u1, a); v0 = Mathf.Min(v0, b); v1 = Mathf.Max(v1, b); }
+            Vector2 c = u * ((u0 + u1) * 0.5f) + v * ((v0 + v1) * 0.5f);
+            var bb = new Bounds(); bool first = true;
+            foreach (var p in parts) { var mb = p.Mesh.bounds; for (int k = 0; k < 8; k++) { var q = p.M.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((k & 1) * 2 - 1, (k & 2) - 1, ((k & 4) >> 1) - 1))); if (first) { bb = new Bounds(q, Vector3.zero); first = false; } else bb.Encapsulate(q); } }
+            var rot = Quaternion.LookRotation(Geo.To3(-v, 0f)); // 모델 정면(-Z)이 v 를 본다
+            var obj = ModelLib.Place(model, root, Geo.To3(c, baseH), rot);
+            var tr = root.Find(model); if (tr != null) { tr.localScale = new Vector3((u1 - u0) / Mathf.Max(1f, bb.size.x), 1f, (v1 - v0) / Mathf.Max(1f, bb.size.z)); }
+            Debug.Log("ROAD special " + model + " L " + (u1 - u0).ToString("F1") + " W " + (v1 - v0).ToString("F1") + " model " + bb.size);
+            return true;
         }
 
         // ───────────────────── 경전철 고가, 보행 육교 ─────────────────────
@@ -348,17 +491,20 @@ namespace BusSim
         }
 
         static Material tileMat;
-        /// <summary>지하차도 벽의 흰 타일(30 cm).</summary>
-        static Material Tile()
+        /// <summary>지하차도 벽 타일(로드뷰: 위는 크림색 벽돌 모양 60×30 cm, 아래 1.1 m 는 짙은 회색).</summary>
+        static Material Tile(bool dark)
         {
-            if (tileMat != null) return tileMat; MeshTools.Globals();
-            tileMat = new Material(Resources.Load<Shader>("BusGround")) { mainTexture = MeshTools.MakeTex(512, 512, (u, v) =>
+            if (dark ? tileDark != null : tileMat != null) return dark ? tileDark : tileMat; MeshTools.Globals();
+            Color baseC = dark ? new Color(0.36f, 0.37f, 0.38f) : new Color(0.95f, 0.94f, 0.90f), joint = dark ? new Color(0.24f, 0.24f, 0.25f) : new Color(0.74f, 0.73f, 0.70f);
+            var m = new Material(Resources.Load<Shader>("BusGround")) { mainTexture = MeshTools.MakeTex(512, 512, (u, v) =>
             {
-                float x = Mathf.Repeat(u * 10f, 1f), y = Mathf.Repeat(v * 10f, 1f); if (x < 0.04f || y < 0.04f) return new Color(0.55f, 0.55f, 0.53f);
-                float g = 0.86f + (MeshTools.Hash((int)(u * 10f), (int)(v * 10f), 61) - 0.5f) * 0.05f; return new Color(g, g, g * 0.98f);
+                int row = (int)(v * (dark ? 10f : 5f)), st = dark ? row % 2 : 0; float x = Mathf.Repeat(u * 5f + st * 0.5f, 1f), y = Mathf.Repeat(v * (dark ? 10f : 5f), 1f); if (x < 0.015f || y < (dark ? 0.04f : 0.015f)) return joint;
+                float g = 1f + (MeshTools.Hash((int)(u * 5f + st * 0.5f), row, 61) - 0.5f) * 0.05f; return baseC * g;
             }, true) };
-            tileMat.SetFloat("_Size", 3f); tileMat.SetFloat("_Mix", 0f); tileMat.SetFloat("_Macro", 0.15f); tileMat.SetFloat("_Smooth", 0.35f); return tileMat;
+            m.SetFloat("_Size", 3f); m.SetFloat("_Mix", 0f); m.SetFloat("_Macro", 0.2f); m.SetFloat("_Smooth", 0.35f);
+            if (dark) tileDark = m; else tileMat = m; return m;
         }
+        static Material tileDark;
 
         // ───────────────────── 생울타리, 전봇대 ─────────────────────
         /// <summary>가로수 사이를 잇는 낮게 다듬은 생울타리(길가 쪽).</summary>
@@ -405,34 +551,6 @@ namespace BusSim
             wire.Build(this, "Wires", MeshKit.Lit(new Color(0.08f, 0.08f, 0.08f), 0.2f), false, SmallLayer);
         }
 
-        // ───────────────────── 상가 간판 ─────────────────────
-        static readonly string[] ShopWords = { "약국", "편의점", "부동산", "치킨", "분식", "학원", "의원", "치과", "미용실", "세탁", "카페", "안경", "피자", "한식", "국밥", "꽃집", "수학학원", "태권도", "공인중개사", "마트", "정육점", "빵집", "PC방", "노래방", "한의원", "보쌈", "커피", "헤어", "피아노", "영어", "중국집", "김밥" };
-        static readonly Color[] ShopColors = { new Color(0.85f, 0.12f, 0.10f), new Color(0.10f, 0.30f, 0.70f), new Color(0.95f, 0.75f, 0.10f), new Color(0.10f, 0.55f, 0.25f), new Color(0.95f, 0.95f, 0.93f), new Color(0.45f, 0.15f, 0.50f), new Color(0.95f, 0.45f, 0.10f), new Color(0.08f, 0.08f, 0.09f) };
-        /// <summary>경로 가까운 상가 건물의 길 쪽 벽에 층마다 간판을 단다(가게 이름은 흔한 낱말로 지어 붙인 것).</summary>
-        void ShopSigns()
-        {
-            var rr = new System.Random(21); var panels = new MeshB[ShopColors.Length]; for (int i = 0; i < panels.Length; i++) panels[i] = new MeshB(); int texts = 0;
-            foreach (var bd in R.Buildings)
-            {
-                if ((bd.Style != 1 && bd.Style != 2) || bd.H > 30f) continue; var P = bd.P; Vector2 cen = Vector2.zero; foreach (var p in P) cen += p; cen /= P.Length;
-                Vector2 rp, rd; float rs = NearRoute(cen, out rp, out rd); if (rs > 70f) continue; float baseH = 1e9f; foreach (var p in P) baseH = Mathf.Min(baseH, R.Ground(p));
-                int floors = Mathf.Clamp(bd.Floors > 0 ? bd.Floors : Mathf.RoundToInt(bd.H / 3f), 1, 5);
-                for (int i = 0; i < P.Length; i++)
-                {
-                    Vector2 a = P[i], b = P[(i + 1) % P.Length], e = b - a; float len = e.magnitude; if (len < 7f) continue; Vector2 outn = new Vector2(e.y, -e.x) / len; Vector2 mid = (a + b) * 0.5f;
-                    if (Vector2.Dot(outn, (rp - mid).normalized) < 0.5f) continue; e /= len;
-                    for (int f = 0; f < floors; f++)
-                    {
-                        float y = baseH + 2.6f + f * 3.0f, w = Mathf.Min(len - 1.5f, 4f + (float)rr.NextDouble() * len * 0.5f), off = ((float)rr.NextDouble() - 0.5f) * (len - w - 1f); int c = rr.Next(ShopColors.Length);
-                        Vector2 s0 = mid + e * (off - w * 0.5f) + outn * 0.12f, s1 = mid + e * (off + w * 0.5f) + outn * 0.12f; float hh = f == 0 ? 1.0f : 0.8f;
-                        Face(panels[c], Geo.To3(s0, y), Geo.To3(s1, y), Geo.To3(s1, y + hh), Geo.To3(s0, y + hh), Geo.To3(outn, 0f), UV1);
-                        if (texts < 900 && rs < 45f) { texts++; Color tc = c == 4 || c == 2 ? new Color(0.1f, 0.1f, 0.12f) : Color.white; MeshKit.Text(root, ShopWords[rr.Next(ShopWords.Length)], Geo.To3((s0 + s1) * 0.5f + outn * 0.03f, y + hh * 0.5f), Quaternion.LookRotation(Geo.To3(-outn, 0f)), hh * 0.62f, tc).gameObject.layer = SmallLayer; }
-                    }
-                }
-            }
-            for (int i = 0; i < panels.Length; i++) if (panels[i].V.Count > 0) Put(panels[i], "ShopSigns", MeshKit.Lit(ShopColors[i], 0.45f), false).layer = SmallLayer;
-        }
-
         /// <summary>경로에서 가장 가까운 점까지의 거리와 그 점, 진행 방향.</summary>
         float NearRoute(Vector2 p, out Vector2 at, out Vector2 dir)
         {
@@ -441,37 +559,6 @@ namespace BusSim
             return best;
         }
 
-        // ───────────────────── 방향 표지판 ─────────────────────
-        /// <summary>신호 교차로 60 m 앞, 길 위로 뻗은 파란 방향 표지판. 왼쪽·직진·오른쪽으로 이어지는 길 이름을 쓴다.</summary>
-        void Gantries()
-        {
-            var steel = new MeshB(); var blue = new MeshB(); var arrow = new MeshB();
-            for (int ai = 0; ai < R.App.Length; ai++)
-            {
-                int ji = R.AppJ[ai]; if (ji < 0) continue; var ap = R.App[ai]; var J = R.Junctions[ji]; Vector2 e = ap.B - ap.A; if (e.magnitude < 9f) continue;
-                Vector2 mid = ap.Mid, f = new Vector2(-e.y, e.x).normalized; if (Vector2.Dot(J.C - mid, f) < 0f) f = -f; Vector2 rt = new Vector2(f.y, -f.x);
-                string left = null, right = null;
-                for (int bi = 0; bi < R.App.Length; bi++)
-                {
-                    if (bi == ai || R.AppJ[bi] != ji || R.App[bi].Road == ap.Road) continue; Vector2 out2 = (R.App[bi].Mid - J.C).normalized; float c = Geo.Cross(f, out2);
-                    if (Vector2.Dot(f, out2) > 0.7f) continue; if (c > 0.3f && left == null) left = R.App[bi].Road; else if (c < -0.3f && right == null) right = R.App[bi].Road;
-                }
-                Vector2 curb = Vector2.Dot(ap.A - mid, rt) > 0f ? ap.A : ap.B; Vector2 p = curb - f * 60f + rt * 1.2f, _; int k = 0; for (; k < 16 && (R.OnPavement(p) || R.EdgeDist(p, out _) < 0.6f); k++) p += rt * 0.5f; if (k >= 16) continue;
-                float g = R.Ground(p), span = Mathf.Min(e.magnitude, 12f); Cyl(steel, Geo.To3(p, g), 0.22f, 7.6f, 12); Beam(steel, Geo.To3(p, g + 7.0f), Geo.To3(p - rt * span, g + 7.0f), 0.25f, 0.3f); R.PutPole(p, 0.25f, "표지판 기둥");
-                Quaternion face = Quaternion.LookRotation(Geo.To3(f, 0f)); float pw = span - 0.6f; Vector2 pc = p - rt * (span * 0.5f + 0.3f) - f * 0.25f; float y0 = g + 5.4f, ph = 2.2f;
-                Face(blue, Geo.To3(pc + rt * pw * 0.5f, y0), Geo.To3(pc - rt * pw * 0.5f, y0), Geo.To3(pc - rt * pw * 0.5f, y0 + ph), Geo.To3(pc + rt * pw * 0.5f, y0 + ph), Geo.To3(-f, 0f), UV1);
-                string[] t = { left, ap.Road, right }; float[] x = { -pw * 0.33f, 0f, pw * 0.33f };
-                for (int q = 0; q < 3; q++)
-                {
-                    if (string.IsNullOrEmpty(t[q])) continue; Vector2 c = pc - rt * x[q] - f * 0.03f;
-                    MeshKit.Text(root, t[q], Geo.To3(c, y0 + 0.55f), face, 0.42f, Color.white).gameObject.layer = SmallLayer;
-                    Vector3 ab = Geo.To3(c, y0 + 1.25f), up = Vector3.up * 0.55f, sd = Geo.To3(-rt, 0f) * (q == 0 ? -1 : 1) * 0.45f; Vector3 fw = Geo.To3(-f, 0f) * 0.01f;
-                    if (q == 1) { Face(arrow, ab - Geo.To3(rt, 0f) * 0.07f + fw, ab + Geo.To3(rt, 0f) * 0.07f + fw, ab + Geo.To3(rt, 0f) * 0.07f + up + fw, ab - Geo.To3(rt, 0f) * 0.07f + up + fw, Geo.To3(-f, 0f), UV1); }
-                    else { Face(arrow, ab + up * 0.5f - Vector3.up * 0.07f + fw, ab + up * 0.5f - Vector3.up * 0.07f + sd + fw, ab + up * 0.5f + Vector3.up * 0.07f + sd + fw, ab + up * 0.5f + Vector3.up * 0.07f + fw, Geo.To3(-f, 0f), UV1); }
-                }
-            }
-            Put(steel, "GantrySteel", MeshKit.Lit(new Color(0.60f, 0.62f, 0.63f), 0.45f), true); Put(blue, "GantrySign", MeshKit.Lit(new Color(0.05f, 0.27f, 0.62f), 0.3f), false).layer = SmallLayer; Put(arrow, "GantryArrows", MeshKit.Lit(Color.white, 0.3f), false).layer = SmallLayer;
-        }
 
         void Overpass()
         {
@@ -480,6 +567,35 @@ namespace BusSim
             Beam(m, a, b, 3.4f, 0.9f); foreach (float sd in new[] { -1.65f, 1.65f }) { Beam(rail, a + s * sd + Vector3.up * 0.9f, b + s * sd + Vector3.up * 0.9f, 0.08f, 1.2f); }
             foreach (var p in o) { float g = R.Ground(p); m.Box(Geo.To3(p, g), new Vector3(4.5f, y - g + 0.9f, 4.5f), Quaternion.LookRotation(b - a)); }
             Put(m, "Overpass", MeshKit.Lit(new Color(0.72f, 0.73f, 0.72f), 0.15f), true); Put(rail, "OverpassRail", MeshKit.Lit(new Color(0.30f, 0.50f, 0.62f), 0.4f), true);
+        }
+
+        /// <summary>코스 위를 지나는 다리: 아래 도로에서 정한 높이에 상판·난간을 놓고, 포장 밖에만 교각을 세운다.</summary>
+        void Bridges()
+        {
+            var deck = new MeshB(); var side = new MeshB(); var pier = new MeshB();
+            foreach (var br in R.Bridges)
+            {
+                var P = br.P; if (P.Length < 2) continue; float top = -1e9f;
+                foreach (var p in P) if (R.OnPavement(p)) top = Mathf.Max(top, R.Ground(p)); // 아래로 지나가는 우리 도로 높이
+                if (top < -1e8f) { float lo = 1e9f; foreach (var p in P) lo = Mathf.Min(lo, R.Ground(p)); top = lo; }
+                top += br.H; float th = br.W < 5f ? 0.9f : 1.7f, hw = br.W * 0.5f;
+                for (int i = 1; i < P.Length; i++)
+                {
+                    Vector3 a = Geo.To3(P[i - 1], top - th * 0.5f), b = Geo.To3(P[i], top - th * 0.5f); if ((b - a).sqrMagnitude < 0.01f) continue;
+                    Vector3 s = Vector3.Cross(Vector3.up, b - a).normalized; Beam(deck, a, b, br.W, th);
+                    foreach (float sd in new[] { -1f, 1f }) Beam(side, a + s * sd * (hw - 0.2f) + Vector3.up * (th * 0.5f + 0.5f), b + s * sd * (hw - 0.2f) + Vector3.up * (th * 0.5f + 0.5f), 0.35f, 1.0f);
+                }
+                float L = 0f; for (int i = 1; i < P.Length; i++) L += (P[i] - P[i - 1]).magnitude;
+                for (float q = 6f; q < L - 3f; q += 24f)
+                {
+                    Vector2 p = P[0], d = Vector2.right; float acc = 0f;
+                    for (int i = 1; i < P.Length; i++) { float l = (P[i] - P[i - 1]).magnitude; if (acc + l >= q) { d = (P[i] - P[i - 1]) / l; p = P[i - 1] + d * (q - acc); break; } acc += l; }
+                    if (R.OnPavement(p) || R.Find(p, d, 3f, false, out float u, out float o, true) != null) continue; // 도로 위에는 세우지 않는다
+                    float g = R.Ground(p); if (top - th - g < 1f) continue;
+                    pier.Box(Geo.To3(p, g - 0.3f), new Vector3(Mathf.Min(br.W * 0.55f, 9f), top - th - g + 0.3f, 1.6f), Quaternion.LookRotation(Geo.To3(new Vector2(d.y, -d.x), 0f)));
+                }
+            }
+            Put(deck, "BridgeDeck", MeshKit.Lit(new Color(0.66f, 0.66f, 0.64f), 0.12f), true); Put(side, "BridgeParapet", MeshKit.Lit(new Color(0.78f, 0.78f, 0.76f), 0.12f), true); Put(pier, "BridgePier", MeshKit.Lit(new Color(0.70f, 0.70f, 0.68f), 0.1f), true);
         }
 
         // ───────────────────── 신호등 ─────────────────────
@@ -491,13 +607,29 @@ namespace BusSim
             {
                 int ji = R.AppJ[ai]; if (ji < 0) continue; var ap = R.App[ai]; var J = R.Junctions[ji];
                 Vector2 mid = ap.Mid, e = ap.B - ap.A, f = new Vector2(-e.y, e.x).normalized; if (Vector2.Dot(J.C - mid, f) < 0f) f = -f; Vector2 rt = new Vector2(f.y, -f.x);
-                Vector2 curb = Vector2.Dot(ap.A - mid, rt) > 0f ? ap.A : ap.B; float across = Mathf.Clamp(Vector2.Dot(J.C - mid, f) * 2f, 12f, 70f), width = e.magnitude;
-                Vector2 p = curb + f * across + rt * 0.8f; float lu, lo; for (int k = 0; k < 30 && (R.OnPavement(p) || R.Find(p, f, 2.8f, false, out lu, out lo, true) != null); k++) p += rt * 0.5f; // 포장면과 차로(교차로 안 연결 길 포함)를 피한다
+                // 실제처럼: 교차로 건너편 오른쪽 모퉁이에 기둥을 세우고, 긴 팔을 내 차로 위로 뻗어 등을 단다(등은 차로 한가운데쯤, 높이 5.2 m)
+                Vector2 rightEnd = Vector2.Dot(ap.A - mid, rt) > 0f ? ap.A : ap.B, leftEnd = rightEnd == ap.A ? ap.B : ap.A; float width = e.magnitude;
+                float across = Mathf.Clamp(Vector2.Dot(J.C - mid, f) * 2f + 2f, 14f, 60f);
+                Vector2 target = Vector2.Lerp(leftEnd, rightEnd, 0.45f) + f * across; // 등이 올 자리
+                Vector2 p = rightEnd + f * across; float lu, lo; int k = 0;
+                for (; k < 50 && (R.OnPavement(p) || R.Find(p, f, 2.2f, false, out lu, out lo, true) != null); k++) p += rt * 0.5f; // 오른쪽 길가(포장 밖)까지
+                if (k >= 50) { p = rightEnd + f * Mathf.Max(6f, across * 0.5f); for (k = 0; k < 40 && R.OnPavement(p); k++) p += rt * 0.5f; } // 못 찾으면 가까운 쪽 모퉁이
                 float g = R.Ground(p); Quaternion face = Quaternion.LookRotation(Geo.To3(-f, 0f)); // 등은 다가오는 차를 본다
-                Cyl(pole, Geo.To3(p, g), 0.12f, 1.3f, 10); Cyl(pole, Geo.To3(p, g + 1.3f), 0.095f, 5.0f, 10);
-                float arm = Mathf.Clamp(width * 0.75f, 3f, 9f); Vector3 a0 = Geo.To3(p, g + 5.6f), a1 = Geo.To3(p - rt * arm, g + 5.6f); Beam(pole, a0, a1, 0.16f, 0.16f);
-                R.PutPole(p, 0.13f, "신호등 지주");
-                var lamps = new Renderer[4]; Vector3 hc = Geo.To3(p - rt * (arm - 0.9f), g + 5.15f);
+                float arm = Mathf.Clamp(Vector2.Dot(p - target, rt), 2.5f, 17f);
+                Cyl(pole, Geo.To3(p, g), 0.16f, 1.3f, 12); Cyl(pole, Geo.To3(p, g + 1.3f), 0.13f, 5.4f, 12);
+                Vector3 a0 = Geo.To3(p, g + 6.2f), a1 = Geo.To3(p - rt * arm, g + 6.0f); Beam(pole, a0, a1, 0.18f, 0.2f); Beam(pole, Geo.To3(p, g + 4.6f), Vector3.Lerp(a0, a1, 0.35f), 0.08f, 0.08f); // 팔과 버팀대
+                R.PutPole(p, 0.16f, "신호등 지주");
+                NamePlate(J.Name, Vector3.Lerp(a0, a1, 0.22f) + Vector3.up * 0.75f, -f); // 실제처럼 신호등 팔 위에 교차로 이름판
+                // 보행자 신호등은 기둥 아래쪽에
+                var lamps = new Renderer[4]; Vector3 hc = Geo.To3(p - rt * arm, g + 5.6f);
+                if (ModelLib.Get("signal_head").Length > 0)
+                {
+                    // Blender 로 만든 4색 신호등(차양·렌즈 테 포함). 렌즈는 왼쪽부터 적·황·좌회전·녹 순서가 되게 화면 위치로 정렬한다
+                    var parts = ModelLib.Place("signal_head", root, Geo.To3(p - rt * arm, g + 6.0f), Quaternion.LookRotation(Geo.To3(f, 0f)) * Quaternion.Euler(0, 0, 0));
+                    var ls = new List<Renderer>(); foreach (var kv in parts) if (kv.Key.StartsWith("Lens")) { kv.Value.shadowCastingMode = ShadowCastingMode.Off; ls.Add(kv.Value); }
+                    Vector3 r3 = Geo.To3(rt, 0f); ls.Sort((x, y) => Vector3.Dot(x.bounds.center, r3).CompareTo(Vector3.Dot(y.bounds.center, r3)));
+                    if (ls.Count == 4) { for (int i = 0; i < 4; i++) lamps[i] = ls[i]; heads[ai] = lamps; continue; }
+                }
                 for (int i = 0; i < 4; i++)
                 {
                     Vector3 c = hc + Geo.To3(rt * ((i - 1.5f) * 0.365f), 0f); blk.Box(c - Vector3.up * 0.19f, new Vector3(0.36f, 0.38f, 0.17f), face);
@@ -509,6 +641,79 @@ namespace BusSim
             }
             Put(pole, "SignalPoles", MeshKit.Lit(new Color(0.56f, 0.58f, 0.59f), 0.4f), true); Put(blk, "SignalHeads", MeshKit.Lit(new Color(0.03f, 0.031f, 0.034f), 0.35f), true);
             var rs = root.gameObject.AddComponent<RoadSignals>(); rs.R = R; rs.Heads = heads;
+        }
+
+        // ───────────────────── 거리 시설물(Blender 모델) ─────────────────────
+        bool Sidewalk(Vector2 p) { Vector2 _; return !R.OnPavement(p) && TDepth(p) < 0.3f && R.EdgeDist(p, out _) > 0.35f; }
+        /// <summary>교차로 이름판(1.8 × 0.45 m, Tools/RoadCourse/signs.py 가 그린 파란 판)을 다가오는 차 쪽으로 단다.</summary>
+        void NamePlate(string name, Vector3 c, Vector2 face, float w = 1.8f, float h = 0.45f)
+        {
+            var tex = Resources.Load<Texture2D>("Tex/signs/" + name); if (tex == null) return;
+            Material m; if (!plateMats.TryGetValue(name, out m)) { m = new Material(MeshKit.Lit(Color.white, 0.3f)); m.mainTexture = tex; m.SetColor("_EmissionColor", new Color(0.08f, 0.08f, 0.08f)); plateMats[name] = m; }
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(go.GetComponent<Collider>()); go.name = "NamePlate"; go.transform.SetParent(root, false);
+            go.transform.position = c; go.transform.rotation = Quaternion.LookRotation(Geo.To3(-face, 0f)); go.transform.localScale = new Vector3(w, h, 1f); go.GetComponent<Renderer>().sharedMaterial = m;
+            var back = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(back.GetComponent<Collider>()); back.name = "NamePlateBack"; back.transform.SetParent(go.transform, false);
+            back.transform.localPosition = new Vector3(0f, 0f, 0.03f); back.transform.localScale = new Vector3(1f, 1f, 0.05f); back.GetComponent<Renderer>().sharedMaterial = MeshKit.Lit(new Color(0.55f, 0.57f, 0.58f), 0.3f);
+        }
+        readonly Dictionary<string, Material> plateMats = new Dictionary<string, Material>();
+
+        float JunctionDist(Vector2 p) { float d = 1e9f; foreach (var j in R.Junctions) d = Mathf.Min(d, (j.C - p).magnitude); return d; }
+        bool NearCrossing(Vector2 p, float m)
+        {
+            foreach (var w in R.Walks) { Vector2 c = (w[0] + w[1] + w[2] + w[3]) * 0.25f; float rad = Mathf.Max((w[0] - w[2]).magnitude, (w[1] - w[3]).magnitude) * 0.5f + m; if ((c - p).sqrMagnitude < rad * rad) return true; }
+            return false;
+        }
+
+        void Furniture()
+        {
+            var fence = new ModelLib.Scatter(); var small = new ModelLib.Scatter(); var big = new ModelLib.Scatter(); var rr = new System.Random(21);
+            // 교차로 앞 보도의 보행자 방호울타리(횡단보도 앞은 비운다)와 배전함
+            float sinceBox = 0f;
+            foreach (var c in R.Curbs) for (int i = 1; i < c.Length; i++)
+            {
+                Vector2 a2 = c[i - 1], b2 = c[i], d = b2 - a2; float L = d.magnitude; if (L < 0.5f) continue; d /= L; Vector2 rt = new Vector2(d.y, -d.x);
+                for (float u = 0f; u + 2f <= L; u += 2f)
+                {
+                    Vector2 q = a2 + d * u + rt * 0.45f, q2 = q + d * 2f; float jd = JunctionDist(q);
+                    if (jd > 16f && jd < 60f && Sidewalk(q) && Sidewalk(q2) && !NearCrossing(q, 2.5f) && !NearCrossing(q2, 2.5f))
+                        fence.Add("ped_fence", Geo.To3(q, R.Ground(q) + 0.15f), Quaternion.LookRotation(Geo.To3(rt, 0f)));
+                    sinceBox += 2f;
+                    Vector2 bq = a2 + d * u + rt * 1.6f;
+                    if (sinceBox > 140f && jd > 30f && Sidewalk(bq) && Sidewalk(bq + rt * 0.6f) && !NearCrossing(bq, 4f))
+                    { small.Add(rr.Next(2) == 0 ? "utility_box_01" : "utility_box_02", Geo.To3(bq, R.Ground(bq) + 0.15f), Quaternion.LookRotation(Geo.To3(-rt, 0f))); R.PutPole(bq, 0.45f, "배전함"); sinceBox = rr.Next(60); }
+                }
+            }
+            // 횡단보도 양 끝 보도의 볼라드
+            foreach (var w in R.Walks)
+            {
+                Vector2 e0 = (w[0] + w[1]) * 0.5f, e1 = (w[2] + w[3]) * 0.5f, s0 = w[1] - w[0]; if ((w[1] - w[0]).sqrMagnitude > (w[2] - w[1]).sqrMagnitude) { e0 = (w[1] + w[2]) * 0.5f; e1 = (w[3] + w[0]) * 0.5f; s0 = w[2] - w[1]; }
+                Vector2 ax = (e1 - e0).normalized, side = s0.normalized; float half = s0.magnitude * 0.5f;
+                foreach (var end in new[] { e0 - ax * 1.0f, e1 + ax * 1.0f })
+                    for (float o = -half; o <= half + 0.01f; o += Mathf.Max(1.5f, half))
+                    { Vector2 q = end + side * o; if (Sidewalk(q)) { small.Add("bollard", Geo.To3(q, R.Ground(q) + 0.15f), Quaternion.identity); R.PutPole(q, 0.1f, "볼라드"); } }
+            }
+            // 버스 정류장 쉼터(지도에 있는 정류장 자리)
+            var txt = Resources.Load<TextAsset>("Road/busstops_a");
+            if (txt != null)
+                foreach (var line in txt.text.Split('\n'))
+                {
+                    var t = line.Trim().Split(' '); if (t.Length < 2) continue; Vector2 s0 = new Vector2(float.Parse(t[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(t[1], System.Globalization.CultureInfo.InvariantCulture));
+                    if (!R.InBounds(s0)) continue; Vector2 at; float ed = R.EdgeDist(s0, out at); if (ed > 7.9f) continue;
+                    Vector2 n = (s0 - at); if (n.sqrMagnitude < 1e-4f) continue; n.Normalize(); if (R.OnPavement(s0)) n = -n; // n: 차도에서 멀어지는 쪽
+                    Vector2 q = at + n * 1.9f; if (!Sidewalk(q) || !Sidewalk(q + n * 0.8f) || JunctionDist(q) < 20f) continue;
+                    big.Add("bus_shelter", Geo.To3(q, R.Ground(q) + 0.15f), Quaternion.LookRotation(Geo.To3(n, 0f))); R.PutPole(q, 0.3f, "버스 정류장");
+                }
+            // 경로 오른쪽 보도에 제한속도 50 표지(500 m 마다)
+            float next = 150f;
+            for (int i = 1; i < R.Route.Length; i++)
+            {
+                if (R.RouteS[i] < next) continue; next = R.RouteS[i] + 500f;
+                Vector2 f = (R.Route[i] - R.Route[i - 1]).normalized, rt = new Vector2(f.y, -f.x), q = R.Route[i]; int k = 0;
+                for (; k < 60 && (R.OnPavement(q) || TDepth(q) > 0.3f); k++) q += rt * 0.5f; q += rt * 0.6f;
+                if (k < 60 && Sidewalk(q) && JunctionDist(q) > 25f) { small.Add("sign_speed50", Geo.To3(q, R.Ground(q) + 0.15f), Quaternion.LookRotation(Geo.To3(f, 0f))); R.PutPole(q, 0.06f, "표지판"); }
+            }
+            fence.Build(root, "PedFence", SmallLayer, false); small.Build(root, "StreetProps", SmallLayer); big.Build(root, "BusShelter", SmallLayer);
+            Debug.Log("ROAD furniture fences " + fence.Count + " props " + small.Count + " shelters " + big.Count);
         }
 
         /// <summary>도로주행 코스일 때 카메라가 멀리 있는 작은 것을 그리지 않게 한다.</summary>

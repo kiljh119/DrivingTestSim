@@ -79,6 +79,11 @@ namespace BusSim
         static Material Facade(string kind)
         {
             Material m; if (facades.TryGetValue(kind, out m) && m != null) return m;
+            if (kind.StartsWith("fac_")) // 로드뷰를 보고 그린 외벽(Tools/Models/facades.py)
+            {
+                var t = Resources.Load<Texture2D>("Tex/" + kind); if (t != null) { t.anisoLevel = 8; t.wrapMode = TextureWrapMode.Repeat; facades[kind] = m = new Material(Resources.Load<Shader>("BusFacade")) { mainTexture = t }; return m; }
+                kind = "office";
+            }
             System.Func<float, float, Color> f; int w = 1024, h = 512;
             System.Func<float, float, int, float> grime = (u, v, s) => (MeshTools.Noise(u, v, 24, s) - 0.5f) * 0.05f + (MeshTools.Noise(u, v, 200, s + 1) - 0.5f) * 0.03f;
             if (kind == "office") f = (u, v) => // 12.8m × 2층

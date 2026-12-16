@@ -34,6 +34,8 @@ namespace BusSim
         public bool ShowSettings;
         /// <summary>도로주행 코스(용인 A코스). 1종 대형에는 없다.</summary>
         public bool RoadMode; public RoadAI Traffic;
+        /// <summary>도로주행 코스 이름(A·B·C·D).</summary>
+        public static string RoadCourseName = "A";
         public RoadCourse Road { get { return Course as RoadCourse; } }
         public CourseData Course;
         public BusController Bus;
@@ -63,6 +65,11 @@ namespace BusSim
             Exam = new ExamManager { Sfx = Sfx };
             Exam.OnFinished = () => { St = State.Result; if (Bus != null) Bus.InputEnabled = false; };
 
+            if (!PhoneDash.TestMode) // 지난번에 고른 시험·면허·코스
+            {
+                int lk = PlayerPrefs.GetInt("lastLicense", (int)License); if (lk >= 0 && lk < 5) License = (LicenseKind)lk;
+                RoadCourseName = PlayerPrefs.GetString("lastCourse", "A"); RoadMode = PlayerPrefs.GetInt("lastRoad", 0) == 1 && LicenseSpec.IsRegular(License);
+            }
             BuildWorld(License, true);
 
             GamePad.OnConnection += PadChanged;
@@ -82,16 +89,23 @@ namespace BusSim
             Rig.CurrentMode = CameraRig.Mode.Overview;
             St = State.Menu;
             BusMsg = LicenseSpec.TabName(kind) + " 모드로 전환되었습니다";
-            BusMsgT = 3.0f;
+            BusMsgT = 3.0f; SaveChoice();
         }
 
         /// <summary>장내기능 코스와 도로주행 코스를 바꾼다.</summary>
-        public void SetRoad(bool on)
+        public void SetRoad(bool on, string course = null)
         {
             if (on && !LicenseSpec.IsRegular(License)) return;
+            if (course != null) RoadCourseName = course;
             Exam.Stop(); Sfx.StopVoice(); RoadMode = on; BuildWorld(License, false);
             Rig.CurrentMode = CameraRig.Mode.Overview; St = State.Menu;
-            BusMsg = on ? "도로주행 A코스(용인)로 바꿨습니다" : "장내기능 코스로 바꿨습니다"; BusMsgT = 3f;
+            BusMsg = on ? "도로주행 " + RoadCourseName + "코스(용인)로 바꿨습니다" : "장내기능 코스로 바꿨습니다"; BusMsgT = 3f; SaveChoice();
+        }
+
+        void SaveChoice()
+        {
+            if (PhoneDash.TestMode) return;
+            PlayerPrefs.SetInt("lastLicense", (int)License); PlayerPrefs.SetInt("lastRoad", RoadMode ? 1 : 0); PlayerPrefs.SetString("lastCourse", RoadCourseName); PlayerPrefs.Save();
         }
 
         void BuildWorld(LicenseKind kind, bool firstInit)
@@ -291,7 +305,7 @@ namespace BusSim
         {
             AwaitOrder = false;
             Exam.Begin(true, 0);
-            if (Road != null) { Sfx.Say("go", true); Exam.Flash("도로주행 시험 시작! 음성 안내를 따라 A코스를 달리세요"); }
+            if (Road != null) { Sfx.Say("go", true); Exam.Flash("도로주행 시험 시작! 음성 안내를 따라 " + RoadCourseName + "코스를 달리세요"); }
             else if (LicenseSpec.IsRegular(License))
             {
                 Sfx.Say("dev_begin", true);

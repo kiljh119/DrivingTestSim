@@ -18,6 +18,7 @@ public class SelfTest : MonoBehaviour
     void Switch(LicenseKind k) { R.SetLicense(k); Bind(); }
     IEnumerator Shot(string n, int frames = 4) { Hold(); for (int i = 0; i < frames; i++) yield return null; ScreenCapture.CaptureScreenshot(dir + "/" + n + ".png"); yield return null; yield return null; }
     IEnumerator Both(string n) { R.Rig.CurrentMode = CameraRig.Mode.Driver; yield return Shot(n + "_d"); R.Rig.CurrentMode = CameraRig.Mode.Chase; yield return new WaitForSeconds(.9f); yield return Shot(n + "_c"); R.Rig.CurrentMode = CameraRig.Mode.Driver; }
+    float roadV = 12f; // 도로 자동 주행 시험 속도
     void Hold() { B.Speed = 0; B.BrakePedal = 1f; B.BrakeApplied = 1f; B.Throttle = 0; B.ClutchPedal = B.Spec.AutoTransmission ? 0 : 1; }
     void Wait(float sec) { for (float t = 0; t < sec; t += DT) { Hold(); B.Simulate(DT); X.Tick(DT); } }
     float Step(float steer, float v)
@@ -410,18 +411,13 @@ public class SelfTest : MonoBehaviour
         Plan("reg to End", 13.5f, 4.4f, E, .25f, 1.5f);
         B.RightSignal = true;
         Follow(0, 4.4f, E, () => X.Finished || Fx > 25.0f, 4.0f);
-        L($"EXAM RUN {runNo} finished={X.Finished} passed={X.Passed} score={X.Score} time={X.TimeUsed:0}/{X.TimeLimit:0} emergencies={emCount} state={R.St} reason={X.FailReason}");
+        L($"EXAM RUN {runNo} finished={X.Finished} passed={X.Passed} score={X.Score} time={X.TimeUsed:0}/{X.TimeLimit:0} emergencies={emCount} state={R.St} reason={X.FailReason}"); foreach (var e in X.Log) L($"   {e.Time:0.0} {e.Points} {e.Text} at {B.Pos}");
         foreach (var e in X.Log) L($"   {e.Time:0.0} {e.Points} {e.Text}");
     }
 
     // 도로주행 코스: 만드는 데 걸린 시간, 경로를 따라 달리며 연석·높이 점검, 곳곳의 화면 (-road)
-    IEnumerator RoadTest()
+    void RoadDrive(RoadCourse rc)
     {
-        Switch(LicenseKind.Class2Auto); float t0 = Time.realtimeSinceStartup; R.SetRoad(true); Bind(); var rc = (RoadCourse)C;
-        L($"ROAD build {Time.realtimeSinceStartup - t0:0.0}s route {rc.RouteLength:0}m lanes {rc.Lanes.Length} signals {rc.Junctions.Length} mem {System.GC.GetTotalMemory(false) / 1048576}MB");
-        { var ht = new int[5]; var hk = new int[5]; foreach (var l in rc.Lanes) { if (l.Junction) ht[Mathf.Clamp(l.Turn, 0, 4)]++; foreach (var k in l.Next) hk[Mathf.Clamp(k.Kind, 0, 4)]++; } L($"ROAD lanes: junction turn S/L/R/U {ht[0]}/{ht[1]}/{ht[2]}/{ht[3]} link kinds {hk[0]}/{hk[1]}/{hk[2]}/{hk[3]}"); }
-        R.StartPractice(0); RouteGuide.On = true; yield return Fr(1f); foreach (var e in X.Log) L($"  ROAD log {e.Text} {e.Points}");
-        int f0 = Time.frameCount; float w0 = Time.realtimeSinceStartup; yield return Fr(2f); L($"ROAD fps {(Time.frameCount - f0) / (Time.realtimeSinceStartup - w0):0}");
         // 경로를 따라 달리기(차 물리 그대로, 핸들은 앞쪽 경로점을 본다)
         int off = 0, hits = 0; float maxDz = 0f, prevH = B.transform.position.y; string lastHit = "";
         B.ResetTo(rc.PoseAt(14f), true, true, 8f); B.InputEnabled = false; B.Belt = true; B.ParkingBrake = false; X.Begin(false, 0); B.Speed = 12f; X.Tick(0.02f); X.Log.Clear(); X.Score = 100; var sw = new System.Diagnostics.Stopwatch[4]; for (int i = 0; i < 4; i++) sw[i] = new System.Diagnostics.Stopwatch();
@@ -433,7 +429,7 @@ public class SelfTest : MonoBehaviour
             if (bs > far + 1f) { far = bs; still = 0; } else if (++still > 400) { L($"  ROAD stuck at s={bs:0} {B.Pos}"); B.ResetTo(rc.PoseAt(bs + 8f), true, true, 8f); bs += 8f; far = bs; still = 0; }
             sAt = bs + 0.3f; rc.RouteAt(bs + la, out p, out d); Vector2 t = p - B.Pos;
             float al = Mathf.DeltaAngle(B.Heading * Mathf.Rad2Deg, Mathf.Atan2(t.x, t.y) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-            sw[0].Start(); B.SteerWheelDeg = Mathf.Clamp(Mathf.Atan(2 * B.Spec.Wheelbase * Mathf.Sin(al) / t.magnitude) * Mathf.Rad2Deg / B.Spec.MaxWheelAngle, -1, 1) * B.Spec.SteeringLock; B.Speed = 12f; B.ParkingBrake = false; B.BrakePedal = 0; B.Simulate(0.02f); sw[0].Stop(); rc.Track(B.Pos); sw[3].Start(); X.Tick(0.02f); sw[3].Stop();
+            sw[0].Start(); B.SteerWheelDeg = Mathf.Clamp(Mathf.Atan(2 * B.Spec.Wheelbase * Mathf.Sin(al) / t.magnitude) * Mathf.Rad2Deg / B.Spec.MaxWheelAngle, -1, 1) * B.Spec.SteeringLock; { Vector2 q0, d0, q1, d1; rc.RouteAt(bs + 3f, out q0, out d0); rc.RouteAt(bs + 28f, out q1, out d1); float ang = Vector2.Angle(d0, d1) * Mathf.Deg2Rad; rc.RouteAt(bs + 45f, out q1, out d1); ang = Mathf.Max(ang, Vector2.Angle(d0, d1) * Mathf.Deg2Rad); float vT = ang > 2.2f ? 4.5f : ang > 0.01f ? Mathf.Clamp(Mathf.Sqrt(5f * 25f / ang), 8f, 12f) : 12f; roadV = Mathf.MoveTowards(roadV, vT, 0.1f); B.Speed = roadV; } B.ParkingBrake = false; B.BrakePedal = 0; B.Simulate(0.02f); /* 굽은 길 앞에서는 줄인다 */ sw[0].Stop(); if (bs > 760f && bs < 815f && Time.frameCount % 1 == 0 && Mathf.Repeat(bs, 3f) < 0.31f) L($"  UT s={bs:0} v {B.Speed:0.0} steer {B.SteerWheelDeg / B.Spec.SteeringLock:0.00} yaw {B.YawRate * 57.3f:0} kin {B.Speed * Mathf.Tan(B.WheelAngleDeg * Mathf.Deg2Rad) / B.Spec.Wheelbase * 57.3f:0} lat {B.LatVel:0.00} best {Mathf.Sqrt(best):0.0} pos {B.Pos}"); rc.Track(B.Pos); sw[3].Start(); X.Tick(0.02f); sw[3].Stop();
             sw[1].Start(); for (int i = 0; i < 4; i++) { float dep; Vector2 ed; if (C.CheckCurb(B.WheelPos(i), out dep, out ed)) { if (off++ < 12) L($"  ROAD off-road wheel {i} at s={bs:0} {B.WheelPos(i)} low {rc.Low}"); } }
             sw[1].Stop(); sw[2].Start(); Vector2 push; string hit; var s2 = B.Spec; if (C.ResolveStructureCollision(B.BodyCenter, Geo.Right(B.Heading), Geo.Fwd(B.Heading), s2.Width * 0.5f, s2.Length * 0.5f, out push, out hit) && hit != lastHit) { hits++; lastHit = hit; L($"  ROAD hit {hit} at s={bs:0} {B.Pos}"); }
             sw[2].Stop(); float h = B.transform.position.y; maxDz = Mathf.Max(maxDz, Mathf.Abs(h - prevH)); prevH = h;
@@ -444,6 +440,33 @@ public class SelfTest : MonoBehaviour
         { var tk = rc.Tasks[0]; L($"ROAD score {X.Score} entries {X.Log.Count} status {tk.Status(X)}"); var cnt = new Dictionary<string, int>(); foreach (var e in X.Log) { string k = e.Text; cnt[k] = cnt.TryGetValue(k, out int n) ? n + 1 : 1; } foreach (var kv in cnt) L($"  ROAD score item {kv.Value}x {kv.Key}"); }
         for (int i = 0; i < 300; i++) { B.Speed = Mathf.MoveTowards(B.Speed, 0f, 0.05f); B.Simulate(0.02f); X.Tick(0.02f); } B.ParkingBrake = true; for (int i = 0; i < 100; i++) { B.Simulate(0.02f); X.Tick(0.02f); }
         L($"ROAD finish: task done {rc.Tasks[0].Done} force {rc.Tasks[0].ForceEnd} speed {B.Speed:0.00} last {(X.Log.Count > 0 ? X.Log[X.Log.Count - 1].Text : "-")}");
+    }
+
+    IEnumerator RoadTest()
+    {
+        Switch(LicenseKind.Class2Auto); float t0 = Time.realtimeSinceStartup; R.SetRoad(true); Bind(); var rc = (RoadCourse)C;
+        L($"ROAD build {Time.realtimeSinceStartup - t0:0.0}s route {rc.RouteLength:0}m lanes {rc.Lanes.Length} signals {rc.Junctions.Length} mem {System.GC.GetTotalMemory(false) / 1048576}MB");
+        { var ht = new int[5]; var hk = new int[5]; foreach (var l in rc.Lanes) { if (l.Junction) ht[Mathf.Clamp(l.Turn, 0, 4)]++; foreach (var k in l.Next) hk[Mathf.Clamp(k.Kind, 0, 4)]++; } L($"ROAD lanes: junction turn S/L/R/U {ht[0]}/{ht[1]}/{ht[2]}/{ht[3]} link kinds {hk[0]}/{hk[1]}/{hk[2]}/{hk[3]}"); }
+        R.StartPractice(0); RouteGuide.On = true; yield return Fr(1f); foreach (var e in X.Log) L($"  ROAD log {e.Text} {e.Points}");
+        int f0 = Time.frameCount; float w0 = Time.realtimeSinceStartup; yield return Fr(2f); L($"ROAD fps {(Time.frameCount - f0) / (Time.realtimeSinceStartup - w0):0}");
+        RoadDrive(rc);
+        foreach (var k in new[] { "B", "C", "D" }) { if (!rc.Courses.ContainsKey(k)) continue; R.SetRoad(true, k); Bind(); var rk = (RoadCourse)C; R.StartPractice(0); yield return Fr(0.5f); L($"ROAD course {k} route {rk.RouteLength:0}m start {rk.StartPose.P}"); RoadDrive(rk);
+            foreach (float sq in k == "D" ? new[] { 40f, 230f, 560f, 3400f } : new[] { 40f, 2000f })
+            {
+                B.ResetTo(rk.PoseAt(sq), true, true, 0f); for (int i = 0; i < 30; i++) B.Simulate(DT); R.Rig.enabled = true; R.Rig.CurrentMode = CameraRig.Mode.Driver; yield return Shot($"r{k}_{sq:0}_d", 6);
+                R.Rig.enabled = false; var cm = R.Rig.Main; cm.fieldOfView = 60; cm.transform.position = B.transform.position + Geo.To3(-Geo.Fwd(B.Heading) * 45f, 28f); cm.transform.LookAt(B.transform.position + Geo.To3(Geo.Fwd(B.Heading) * 40f, 0f)); yield return Shot($"r{k}_{sq:0}_a", 3); R.Rig.enabled = true;
+            }
+        }
+        R.SetRoad(true, "A"); Bind(); rc = (RoadCourse)C; R.StartPractice(0); yield return Fr(0.5f);
+        // 빠를 때 핸들을 확 꺾으면 타이어가 옆으로 밀리는지(접지 한계), 느릴 때는 예전처럼 도는지
+        foreach (float kmh in new[] { 15f, 40f, 70f, 100f })
+            foreach (float st in new[] { 0.25f, 1f })
+            {
+                B.ResetTo(rc.PoseAt(2300f), true, true, 8f); B.ParkingBrake = false; float ms = 0f, ma = 0f, h0 = B.Heading; Vector2 p0 = B.Pos;
+                for (int i = 0; i < 75; i++) { B.SteerWheelDeg = st * B.Spec.SteeringLock; B.Speed = kmh / 3.6f; B.Simulate(0.02f); ms = Mathf.Max(ms, B.SlipAngle); ma = Mathf.Max(ma, Mathf.Abs(B.LatAccel)); }
+                float kin = kmh / 3.6f * Mathf.Tan(st * B.Spec.MaxWheelAngle * Mathf.Deg2Rad) / B.Spec.Wheelbase * 57.3f;
+                L($"ROAD physics {kmh}km/h steer {st:0.00}: yaw {(B.YawRate * 57.3f):0.0}deg/s (no-slip {kin:0.0}) slip {ms * 57.3f:0.0}deg latAcc {ma:0.0}m/s2 latVel {B.LatVel:0.00} turned {(B.Heading - h0) * 57.3f:0}deg moved {(B.Pos - p0).magnitude:0}m");
+            }
         // 다른 차: 몇 곳에 내 차를 세워 두고 60초씩 돌린다. 내 차는 오른쪽 깜빡이를 켠다(옆 차로 차가 비켜 주거나 막는 판단을 센다)
         Options.Traffic = 3; var ai = R.Traffic;
         if (ai == null) L("ERROR ROAD traffic: no RoadAI");
@@ -454,13 +477,43 @@ public class SelfTest : MonoBehaviour
             L($"ROAD traffic s={s:0}: {ai.Stats()} worst close {maxClose} ms/step {tw.ElapsedMilliseconds / 1200f:0.00}"); B.RightSignal = false; yield return null;
         }
         // 화면
-        foreach (float s in new[] { 10f, 300f, 700f, 950f, 1120f, 1250f, 1600f, 2200f, 2800f, 3400f, 4000f, 4600f, 5300f })
+        foreach (float s in new[] { 10f, 300f, 700f, 950f, 1120f, 1250f, 1600f, 1690f, 2200f, 2800f, 3150f, 3290f, 3400f, 3560f, 4000f, 4600f, 5300f })
         {
+            for (float q = s - 90f; q < s; q += 2f) rc.Track(rc.PoseAt(q).P); // 지하차도로 들어왔는지 기억시킨다
             B.ResetTo(rc.PoseAt(s), true, true, 8f); rc.Track(B.Pos); for (int i = 0; i < 30; i++) { B.Simulate(DT); rc.Track(B.Pos); } if (ai != null) for (int i = 0; i < 400; i++) ai.Step(B, 0.05f, 75);
             R.Rig.enabled = true; R.Rig.CurrentMode = CameraRig.Mode.Driver; yield return Shot($"r_{s:0}_d", 6);
             R.Rig.enabled = false; var cam = R.Rig.Main; cam.fieldOfView = 60; cam.transform.position = B.transform.position + Geo.To3(-Geo.Fwd(B.Heading) * 45f, 28f); cam.transform.LookAt(B.transform.position + Geo.To3(Geo.Fwd(B.Heading) * 40f, 0f)); yield return Shot($"r_{s:0}_a", 3);
             R.Rig.enabled = true;
         }
+        // 다른 차 가까이(바퀴·차종 확인): 내 차 앞쪽에서 가장 가까운 차를 옆에서 본다
+        { B.ResetTo(rc.PoseAt(2200f), true, true, 8f); if (ai != null) for (int i = 0; i < 600; i++) ai.Step(B, 0.05f, 75); R.Rig.enabled = false; var cam = R.Rig.Main; int n = 0;
+          foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) { if (r.name != "AICar" || !r.gameObject.activeInHierarchy || n >= 3) continue; var t = r.transform; cam.fieldOfView = 50; cam.transform.position = t.position + t.right * 6.5f + t.forward * 1.5f + Vector3.up * 1.6f; cam.transform.LookAt(t.position + Vector3.up * 0.7f); yield return Shot($"r_car{n++}", 2); }
+          R.Rig.enabled = true; }
+        // 경로 위 신호 교차로마다 정지선 40 m 앞에서 본 모습
+        { var seen = new HashSet<int>(); int n = 0;
+          for (float q = 20f; q < rc.RouteLength - 20f && n < 12; q += 2f)
+          {
+              Vector2 p, d; float dz = rc.RouteAt(q, out p, out d); float u, o; var ln = rc.Find(p, d, 2f, dz < -1.5f, out u, out o);
+              if (ln == null || ln.Junction || ln.Stop < 0 || rc.AppJ[ln.Stop] < 0 || ln.Length - u > 3f || !seen.Add(ln.Stop)) continue; n++;
+              B.ResetTo(rc.PoseAt(q - 22f), true, true, 8f); rc.Track(B.Pos); for (int i = 0; i < 30; i++) { B.Simulate(DT); rc.Track(B.Pos); }
+              R.Rig.enabled = true; R.Rig.CurrentMode = CameraRig.Mode.Driver; float lf; bool go = rc.MayGo(ln.Stop, 0, out lf);
+              L($"ROAD signal {rc.Junctions[rc.AppJ[ln.Stop]].Name} s={q:0} light {rc.Light(ln.Stop)} straight {go}"); { float bd = 1e9f; Vector3 bp = Vector3.zero; int cnt = 0; foreach (var r2 in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) { if (r2.name != "ArrowLamp") continue; cnt++; float dd = (r2.transform.position - Geo.To3(p, 0f)).magnitude; if (dd < bd) { bd = dd; bp = r2.transform.position; } } var ap = rc.App[ln.Stop]; L($"   lamps {cnt} nearest {bd:0} at {bp} stop {ap.Mid} junction {rc.Junctions[rc.AppJ[ln.Stop]].C} ground {rc.Ground(p):0.0}"); } yield return Shot($"r_sig{n}", 4);
+          } }
+        // 차선을 가까이서
+        foreach (float q in new[] { 150f, 1800f, 3900f })
+        {
+            B.ResetTo(rc.PoseAt(q), true, true, 8f); rc.Track(B.Pos); R.Rig.enabled = false; var cam = R.Rig.Main; cam.fieldOfView = 60;
+            cam.transform.position = B.transform.position + Geo.To3(Geo.Fwd(B.Heading) * 4f + Geo.Right(B.Heading) * 1.6f, 0.9f); cam.transform.rotation = Quaternion.LookRotation(Geo.To3(Geo.Fwd(B.Heading), -0.12f)); yield return Shot($"r_line{q:0}", 3); R.Rig.enabled = true;
+        }
+        // 로드뷰와 같은 자리에서 본 모습(카카오맵 2026년 6~7월과 나란히 비교): (위치 x, y, 눈높이, 바라보는 방위각°(북=0, 동=90), 이름)
+        R.Rig.enabled = false;
+        foreach (var v in new[] { new Vector4(118f, 3f, 260f, 0f), new Vector4(118f, -40f, 300f, 1f), new Vector4(30f, -76f, 20f, 2f), new Vector4(30f, -76f, 140f, 3f), new Vector4(30f, -76f, 230f, 4f), new Vector4(720.8f, -1248f, 81f, 5f), new Vector4(679f, -745.7f, 149f, 6f), new Vector4(316.8f, -640.1f, 200f, 7f), new Vector4(722.2f, -1417.5f, 186f, 8f), new Vector4(1563.9f, -2014f, 135f, 9f) })
+        {
+            var cam = R.Rig.Main; Vector2 p = new Vector2(v.x, v.y); float az = v.z * Mathf.Deg2Rad; cam.fieldOfView = 70;
+            cam.transform.position = Geo.To3(p, rc.Ground(p) + 2.5f); cam.transform.rotation = Quaternion.LookRotation(new Vector3(Mathf.Sin(az), 0.08f, Mathf.Cos(az)));
+            yield return Shot("r_rv" + (int)v.w, 6);
+        }
+        R.Rig.enabled = true;
         R.Rig.enabled = false; { var cam = R.Rig.Main; Vector2 p, d; rc.RouteAt(1300f, out p, out d); cam.transform.position = Geo.To3(p, 420f); cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = 70; yield return Shot("r_top", 6); } R.Rig.enabled = true;
     }
 
@@ -524,7 +577,7 @@ public class SelfTest : MonoBehaviour
                 cam.transform.position = new Vector3(58f, 102f, 41f); cam.transform.rotation = Quaternion.Euler(90, 0, 0); cam.fieldOfView = 48; yield return Shot2("q_reg_map");
                 cam.fieldOfView = 68; R.Rig.enabled = true;
             }
-            Switch(LicenseKind.Class2Auto); yield return Fr(.2f); yield return Shot2("q_menu_c2a");
+            Switch(LicenseKind.Class2Auto); yield return Fr(.2f); yield return Shot2("q_menu_c2a"); R.SetRoad(true, "D"); Bind(); yield return Fr(.5f); yield return Shot2("q_menu_road"); R.SetRoad(false); Bind(); yield return Fr(.3f);
             R.ShowHelp = true; yield return Shot2("q_help_c2a"); R.ShowHelp = false;
             R.StartPractice(1); B.Headlight = true; B.HighBeam = true; yield return Fr(.2f); yield return Shot2("q_sedan_cab");
             {

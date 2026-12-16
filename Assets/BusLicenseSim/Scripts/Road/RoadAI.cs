@@ -19,7 +19,7 @@ namespace BusSim
 
         class Car
         {
-            public Transform T; public Renderer[] Lit; public int Kind; public float Len;
+            public Transform T; public Renderer[] Lit; public int Kind; public float Len; public Transform[] Wheels; public float WheelR = 0.32f, Spin;
             public Lane L; public float U, V, Want, Polite, Headway; public bool HasLink; public Lane.Link Link;
             public Lane To; public float ToU, Change; public int Blink; public float BlinkT, Wait, Acc, CoolDown;
             public int Decided; // 내 차의 끼어들기: 0 아직, 1 비켜 줌, -1 막음
@@ -72,8 +72,14 @@ namespace BusSim
             if (dist > 400f || dist < 60f) return; if (dist < 150f && Vector2.Dot(p - bus.Pos, Geo.Fwd(bus.Heading)) > -30f) return; // 가까운 곳은 내 차 뒤쪽(안 보이는 곳)에만 만든다
             if (onLane.ContainsKey(l.Id)) foreach (var o in onLane[l.Id]) if (Mathf.Abs(o.Value - u) < 30f) return;
             foreach (var o in cars) if ((o.Pos - p).sqrMagnitude < 400f) return;
-            var c = pool.Count > 0 ? pool.Pop() : null; int kind = rnd.Next(10) < 6 ? 0 : rnd.Next(2) + 1;
-            if (c == null || c.Kind != kind) { if (c != null) Destroy(c.T.gameObject); var lights = new List<Renderer>(); c = new Car { Kind = kind, Len = CarLen[kind] }; c.T = Make(Paint[rnd.Next(Paint.Length)], kind, lights); c.Lit = lights.ToArray(); }
+            var c = pool.Count > 0 ? pool.Pop() : null; int kind = TrafficCars.Pick(rnd);
+            if (c == null || c.Kind != kind)
+            {
+                if (c != null) Destroy(c.T.gameObject); var lights = new List<Renderer>(); var wl = new List<Transform>(); float wr; Color col = TrafficCars.Color(kind, Paint[rnd.Next(Paint.Length)], rnd);
+                c = new Car { Kind = kind, Len = TrafficCars.Length[kind] }; c.T = TrafficCars.Make(transform, col, kind, lights, wl, out wr); c.WheelR = wr;
+                if (c.T == null) { int k = Mathf.Min(kind, 2); lights.Clear(); c.Len = CarLen[k]; c.T = Make(col, k, lights); } // 모델이 없으면 예전 모양
+                c.Lit = lights.ToArray(); c.Wheels = wl.ToArray();
+            }
             c.T.gameObject.SetActive(true);
             float manner = Options.Manners; // 0 잘 비켜 줌 … 2 잘 안 비켜 줌
             c.L = l; c.U = u; c.Want = l.Limit / 3.6f * (0.85f + R01() * 0.3f); c.V = c.Want * 0.8f; c.Polite = Mathf.Clamp01(R01() * 0.8f + 0.55f - manner * 0.35f);
@@ -199,6 +205,7 @@ namespace BusSim
         {
             Vector2 d; float dz; Vector2 p = c.L.At(c.U, out d, out dz);
             if (c.To != null && c.Change > 0f) { Vector2 d2; float z2; Vector2 q = c.To.At(c.ToU, out d2, out z2); float t = Mathf.SmoothStep(0f, 1f, c.Change); Vector2 side = q - p; p = Vector2.Lerp(p, q, t); dz = Mathf.Lerp(dz, z2, t); d = (d + side.normalized * Mathf.Sin(t * Mathf.PI) * 0.12f).normalized; }
+            if (c.Wheels != null && c.Wheels.Length > 0) { float ds = Vector2.Dot(p - c.Pos, d); if (Mathf.Abs(ds) < 5f) { c.Spin = Mathf.Repeat(c.Spin + ds / c.WheelR * Mathf.Rad2Deg, 360f); var q = Quaternion.Euler(c.Spin, 0f, 0f); foreach (var w in c.Wheels) w.localRotation = q; } } // 달린 만큼 바퀴를 굴린다
             c.Pos = p; c.Fwd = d; c.Low = dz < -1.5f;
             c.T.position = Geo.To3(p, R.Ground(p) + dz); c.T.rotation = Quaternion.LookRotation(Geo.To3(d, 0f));
         }

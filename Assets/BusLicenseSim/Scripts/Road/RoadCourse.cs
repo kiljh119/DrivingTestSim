@@ -88,16 +88,45 @@ namespace BusSim
             Buildings = new Building[I()]; for (int i = 0; i < Buildings.Length; i++) { int n = I(); var b = new Building { Style = I(), Floors = I(), H = F(), P = V2s(n) }; b.Name = St(); Buildings[i] = b; }
             Viaduct = new Vector2[I()][]; for (int i = 0; i < Viaduct.Length; i++) Viaduct[i] = V2s();
             Tunnel = new Section[I()]; for (int i = 0; i < Tunnel.Length; i++) Tunnel[i] = new Section { S = F(), C = V2(), R = V2(), L = F(), Rt = F(), Depth = F() };
-            Wall0 = F(); Cover0 = F(); Cover1 = F(); Canopy0 = F(); Canopy1 = F(); Wall1 = F(); Overpass = V2s(2); r.Close(); bytes = null;
+            Wall0 = F(); Cover0 = F(); Cover1 = F(); Canopy0 = F(); Canopy1 = F(); Wall1 = F(); Overpass = V2s(2);
+            if (r.BaseStream.Position < r.BaseStream.Length)
+                for (int k = I(); k > 0; k--)
+                {
+                    string nm = St(); int n = I(); var c = new CourseRoute { P = new Vector2[n], Dz = new float[n], S = new float[n] };
+                    for (int i = 0; i < n; i++) { c.P[i] = V2(); c.Dz[i] = F(); if (i > 0) c.S[i] = c.S[i - 1] + (c.P[i] - c.P[i - 1]).magnitude; }
+                    c.Tag = Is(n); c.Finish = V2(); Courses[nm] = c;
+                }
+            if (r.BaseStream.Position < r.BaseStream.Length)
+            {
+                Bridges = new Bridge[I()]; for (int i = 0; i < Bridges.Length; i++) Bridges[i] = new Bridge { P = V2s(), W = F(), H = F() };
+            }
+            r.Close(); bytes = null;
+            if (!Courses.ContainsKey("A")) Courses["A"] = new CourseRoute { P = Route, Dz = RouteDz, S = RouteS, Tag = RouteTag, Finish = Finish };
 
             BuildGrid(); BuildWalls(); Crossings();
             AppJ = new int[App.Length]; for (int i = 0; i < AppJ.Length; i++) AppJ[i] = -1;
             for (int j = 0; j < Junctions.Length; j++) foreach (var p in Junctions[j].Ph) foreach (int a in p.Go.Keys) AppJ[a] = j;
             License = LicenseKind.Class1Manual; CurbHeight = 0.15f; Signal = new TrafficLight();
-            Emergency = new EmergencyTask { Name = "자유 주행 (채점 없음)", Hint = "시험장 정문에서 출발해 A코스를 따라 달립니다. 채점하지 않습니다.", Triggers = new[] { new Frame(new Vector2(1e5f, 1e5f), 0f) } };
+            UseCourse("A");
+        }
+
+        public struct Bridge { public Vector2[] P; public float W, H; }
+        /// <summary>코스 위를 지나는 다리(고속도로·고가차로·육교).</summary>
+        public Bridge[] Bridges = new Bridge[0];
+        public class CourseRoute { public Vector2[] P; public float[] Dz, S; public int[] Tag; public Vector2 Finish; }
+        /// <summary>코스 이름(A·B·C·D) → 경로. 도로와 건물은 모두 같고 달리는 길만 다르다.</summary>
+        public readonly Dictionary<string, CourseRoute> Courses = new Dictionary<string, CourseRoute>();
+        public string CourseName = "A";
+        /// <summary>시험 경로를 바꾸고 출발 위치·과제를 다시 만든다.</summary>
+        public void UseCourse(string k)
+        {
+            CourseRoute c; if (!Courses.TryGetValue(k, out c)) { k = "A"; c = Courses[k]; }
+            CourseName = k; Route = c.P; RouteDz = c.Dz; RouteS = c.S; RouteTag = c.Tag; Finish = c.Finish; int rn = Route.Length;
+            bool inside = k != "B"; // B코스는 A코스가 끝난 어정사거리에서 출발한다
+            Emergency = new EmergencyTask { Name = "자유 주행 (채점 없음)", Hint = (inside ? "시험장 정문에서 출발해 " : "어정사거리에서 출발해 ") + k + "코스를 따라 달립니다. 채점하지 않습니다.", Triggers = new[] { new Frame(new Vector2(1e5f, 1e5f), 0f) } };
             RouteLength = RouteS[rn - 1]; Vector2 d = (Route[1] - Route[0]).normalized; StartPose = PoseAt(14f);
             Vector2 c0 = Route[0]; Center = Geo.To3(c0 + d * 40f, Ground(c0)); Extent = 220f;
-            Legs.Add(new RouteLeg(new List<Vector2>(Route), 0)); Emergency.Spawn = StartPose; Tasks.Add(new RoadTask { Spawn = StartPose });
+            Legs.Clear(); Tasks.Clear(); Legs.Add(new RouteLeg(new List<Vector2>(Route), 0)); Emergency.Spawn = StartPose; Tasks.Add(new RoadTask(k) { Spawn = StartPose });
         }
 
         // ───────────────────── 신호 ─────────────────────
@@ -137,6 +166,7 @@ namespace BusSim
 
         // ───────────────────── 높이와 지하차도 ─────────────────────
         public bool Low;
+        public bool InBounds(Vector2 p) { return p.x > gx + 10f && p.y > gy + 10f && p.x < gx + (nx - 1) * step - 10f && p.y < gy + (ny - 1) * step - 10f; }
         public float Ground(Vector2 p)
         {
             float x = Mathf.Clamp((p.x - gx) / step, 0f, nx - 1.001f), y = Mathf.Clamp((p.y - gy) / step, 0f, ny - 1.001f); int i = (int)x, j = (int)y; x -= i; y -= j; int k = j * nx + i;

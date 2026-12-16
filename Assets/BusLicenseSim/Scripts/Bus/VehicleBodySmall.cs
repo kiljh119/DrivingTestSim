@@ -231,7 +231,7 @@ namespace BusSim
             if (a < 0.66f)
             {
                 // 문 이음선
-                float df = TruckFrontZ(1.0f) - 0.30f - Mathf.Max(0f, y - 1.10f) * 0.42f, dr = truckRear + 0.09f;
+                float df = TruckFrontZ(1.0f) - 0.17f - Mathf.Max(0f, y - 1.10f) * 0.42f, dr = truckRear + 0.09f; // 문 앞 끝(유리가 앞 모서리 가까이까지 와서 운전석에서 왼쪽 거울이 보인다)
                 if (y > 0.40f && y < 1.86f && (Mathf.Abs(z - df) < 0.006f || Mathf.Abs(z - dr) < 0.006f)) c *= 0.55f;
                 if (z > dr && z < df && (Mathf.Abs(y - 0.40f) < 0.005f || Mathf.Abs(y - 1.86f) < 0.005f)) c *= 0.55f;
                 if (Mathf.Abs(y - 1.04f) < 0.010f && z < df && z > dr) c *= 0.90f; // 옆면 굴곡

@@ -16,7 +16,7 @@ namespace BusSim
         int sigDir, changeDir; bool gearDone, startDone, endSaid, endStopped, pbDone, departed;
         readonly Dictionary<string, float> cool = new Dictionary<string, float>();
 
-        public RoadTask() { Name = "도로주행 A코스"; Hint = "시험장 정문을 나가 A코스를 돌아옵니다. 음성 안내를 따라가세요. 70점 이상 합격입니다."; AutoBegin = true; ExcludeSpeedRule = true; }
+        public RoadTask(string k = "A") { Name = "도로주행 " + k + "코스"; Hint = (k == "B" ? "어정사거리(A코스 도착점)에서 출발해 시험장으로 돌아옵니다." : k == "A" ? "시험장 정문을 나가 어정사거리까지 갑니다." : "시험장 정문을 나가 " + k + "코스를 돌아옵니다.") + " 음성 안내를 따라가세요. 70점 이상 합격입니다."; AutoBegin = true; ExcludeSpeedRule = true; }
 
         public override void Reset()
         {
@@ -106,6 +106,8 @@ namespace BusSim
             centerT = over ? centerT + dt : 0f; if (centerT > 0.7f && Ready("center", 10f)) m.Disqualify("중앙선 침범 (도로 중앙에서 오른쪽 부분 통행 위반)");
             // 속도 초과
             if (curLane != null && !curLane.Junction && kmh > curLane.Limit + 10f && Ready("speed", 15f)) m.Disqualify($"제한속도({curLane.Limit:0}km/h)를 시속 10km 넘게 초과");
+            // 핸들 조작 미숙(별표 26 22번): 급하게 꺾어 타이어가 옆으로 밀림
+            if (B.SlipAngle > 0.14f && v > 8f && Ready("slide", 6f)) m.Penalize(7, "핸들 조작 미숙 (급한 핸들 조작으로 타이어가 옆으로 밀림)");
             // 급브레이크·급출발
             accel = Mathf.Lerp(accel, (B.Speed - prevV) / dt, Mathf.Clamp01(dt * 8f)); prevV = B.Speed;
             if (accel < -5.5f && v > 2f && Ready("brake", 6f)) m.Penalize(7, "급브레이크 사용");

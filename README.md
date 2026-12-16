@@ -227,6 +227,8 @@ Assets/BusLicenseSim
 - 용인 도로주행 A코스: 도로·건물·나무 자료는 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 기여자 ([ODbL](https://opendatacommons.org/licenses/odbl/)), 이를 가공한 `Resources/Road/course_a.bytes` 도 ODbL 을 따릅니다. 차로 위치는 위성사진을 보고 맞췄고, 거리 모습은 카카오맵 로드뷰(2026년 7월)를 참고했습니다. 사진은 게임에 넣지 않았습니다. 채점: 도로교통법 시행규칙 [별표 26]
 - 용인운전면허시험장: 위성사진(Esri World Imagery), OpenStreetMap, [1종 대형 실제 주행 영상](https://www.youtube.com/watch?v=twOaeYUQsfo), [드라이빙존 1·2종 보통 코스 안내 영상](https://www.youtube.com/watch?v=YKiacAkO6ww)
 - 한국도로교통공단 시험 안내 영상
+- 용인 도로주행 B·C·D코스 경로: [운전선생 용인 코스 안내](https://drivingteacher.co.kr/test-centers/%EC%9A%A9%EC%9D%B8/courses/A), [드라이빙존 코스 분석](https://www.drivingzone.co.kr/story/test-course-analysis/574), 도로교통공단 도로주행코스 안내. 교차로 위치·건물 모양은 카카오맵 로드뷰를 보고 따라 만들었습니다(사진은 쓰지 않음). 신호 주기와 용구대로 차로 수는 어림값입니다.
+- 사진 텍스처·모델: [Poly Haven](https://polyhaven.com) CC0 — asphalt_04, brick_pavement_04, concrete_wall_008, concrete_floor_02, grass_ground, bark_platanus, utility_box_01, utility_box_02. 건물·차·신호등 모델은 Blender로 직접 만들었습니다.
 - 시험장 모습(색·화살표·유도선·신호등·표지): [1종 대형 전체 코스 항공 영상](https://www.youtube.com/watch?v=V9gGC34hcSE), [강남운전면허시험장](https://www.youtube.com/watch?v=Ucs6NGJ8LZ8), [서부운전면허시험장](https://www.youtube.com/watch?v=UMkpipRQqUU), [1종 대형 운전석 영상](https://www.youtube.com/watch?v=0qmmrSlikXE)
 - 핸들 풀림: BeamNG.drive 조향 설정 공개 자료와 비교해 조정
 - 조작 방식: [BeamNG.drive 기본 키](https://documentation.beamng.com/modding/input/default-keyboard-bindings/), [유로트럭 2 조향 설정](https://www.gamepressure.com/eurotrucksimulator2/steering-configuration/z345d6), [City Car Driving 자동 클러치](https://www.briankoponen.com/city-car-driving-thrustmaster-tmx-t150-settings/)

@@ -333,7 +333,7 @@ namespace BusSim
             }
 
             // ── 지정속도 20km/h 초과 (가속/기어변속코스 제외: 대형 1점, 1·2종 보통 3점) ──
-            bool excluded = cur != null && cur.Active && cur.ExcludeSpeedRule;
+            bool excluded = (cur != null && cur.Active && cur.ExcludeSpeedRule) || C is RoadCourse; // 도로주행은 별표 26: 제한속도 +10km/h 초과는 실격(RoadExam)
             float kmh = Bus.SpeedKmh;
             if (!excluded && kmh > 20.5f && !overSpeed)
             {

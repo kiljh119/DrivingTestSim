@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace BusSim
@@ -103,7 +103,7 @@ namespace BusSim
             if (!Equals(key, screenKey))
             {
                 screenKey = key;
-                sel = r.St == SimRoot.State.Menu && !r.ShowPhone && !r.ShowSettings ? 5 : 0; // 메뉴에서는 '시험 시작'이 먼저 골라져 있다(위 = 종목, 오른쪽 = 과제 연습)
+                sel = r.St == SimRoot.State.Menu && !r.ShowPhone && !r.ShowSettings ? (menuStart >= 0 ? menuStart : 5) : 0; // 메뉴에서는 '시험 시작'이 먼저 골라져 있다(위 = 종목, 오른쪽 = 과제 연습)
                 rects.Clear();
                 return;
             }
@@ -174,48 +174,100 @@ namespace BusSim
         static readonly LicenseKind[] AllLicenses = { LicenseKind.Class1Large, LicenseKind.Class1Manual, LicenseKind.Class1Auto, LicenseKind.Class2Manual, LicenseKind.Class2Auto };
         static readonly string[] CarOf = { "대형버스, 수동 6단", "1톤 트럭, 수동 5단", "1톤 트럭, 자동", "승용차, 수동 5단", "승용차, 자동" };
 
+        static readonly Dictionary<string, string> CourseWay = new Dictionary<string, string>
+        {
+            { "A", "시험장 → 도현마을 → 구갈지구대 유턴 → 기흥역 → 강남대지하차도 → 어정사거리" },
+            { "B", "어정사거리 → 구갈사거리 → 강남대지하차도 → 기흥역 → 구갈지구대 유턴 → 시험장" },
+            { "C", "시험장 → 기흥역 → 유턴 → 시험장사거리 유턴 → 구갈지구대 유턴 → 시험장" },
+            { "D", "시험장 → 용구대로 → 구성사거리 유턴 → 신갈중 유턴 → 기흥구청입구 유턴 → 시험장" },
+        };
+        static readonly string[] TrafficNames = { "없음", "적게", "보통", "많이" }, MannerNames = { "잘 비켜 줌", "보통", "잘 안 비켜 줌" };
+        int menuStart = -1; // 패드로 처음 고를 단추('시험 시작')의 차례
+
         void DrawMenu()
         {
-            var tasks = r.Course.Tasks; int count = tasks.Count + 1; float h = 720f, gap = 22f, w1 = 600f, w2 = 400f, y = (RefH - h) * 0.5f, x = Mathf.Clamp((W - w1 - w2 - gap) * 0.5f, 40f, 72f); // 왼쪽에 붙여 코스가 보이게 한다
+            bool road = r.RoadMode, roadOk = LicenseSpec.IsRegular(r.License); var tasks = r.Course.Tasks; int count = tasks.Count + 1;
+            float h = 760f, gap = 22f, w1 = 600f, w2 = 430f, y = (RefH - h) * 0.5f, x = Mathf.Clamp((W - w1 - w2 - gap) * 0.5f, 40f, 72f); // 왼쪽에 붙여 코스가 보이게 한다
             // ── 왼쪽: 응시표
             var a = new Rect(x, y, w1, h); Sheet(a); float px = a.x + 34, pw = a.width - 68;
-            Txt(new Rect(px, a.y + 26, pw, 20), "자동차운전면허 장내기능시험 (연습용)", 15, Soft);
-            Txt(new Rect(px, a.y + 46, pw, 52), "응 시 표", 40, Ink, TextAnchor.MiddleLeft, true);
-            Txt(new Rect(px, a.y + 66, pw, 30), r.Bus.Spec.CarNo + "호차", 22, Ink, TextAnchor.MiddleRight, true);
-            HLine(px, a.y + 108, pw, Ink, 2);
-            float ty = a.y + 110; const float rh = 50f;
+            Txt(new Rect(px, a.y + 24, pw, 20), road ? "자동차운전면허 도로주행시험 (연습용)" : "자동차운전면허 장내기능시험 (연습용)", 15, Soft);
+            Txt(new Rect(px, a.y + 44, pw, 52), "응 시 표", 40, Ink, TextAnchor.MiddleLeft, true);
+            Txt(new Rect(px, a.y + 64, pw, 30), r.Bus.Spec.CarNo + "호차", 22, Ink, TextAnchor.MiddleRight, true);
+            HLine(px, a.y + 104, pw, Ink, 2);
+            // 1) 시험 종류: 장내기능 / 도로주행
+            float ky = a.y + 116, kw = (pw - 8f) * 0.5f;
+            Txt(new Rect(px, ky, pw, 20), "1. 시험 종류", 14, Soft);
+            if (Cell(new Rect(px, ky + 22, kw, 46), "장내기능시험", !road, 18) && road) r.SetRoad(false);
+            var rb = new Rect(px + kw + 8f, ky + 22, kw, 46);
+            if (roadOk) { if (Cell(rb, "도로주행시험 (용인)", road, 18) && !road) r.SetRoad(true); }
+            else { Frame(rb, 1, Rule); Txt(rb, "도로주행 (1종 대형은 없음)", 15, Soft, TextAnchor.MiddleCenter); }
+            // 2) 면허 종류
+            float ty = ky + 84; const float rh = 44f;
+            Txt(new Rect(px, ty, pw, 20), "2. 면허 종류", 14, Soft); ty += 22;
             for (int i = 0; i < AllLicenses.Length; i++)
             {
                 var lk = AllLicenses[i]; bool cur = lk == r.License, hot; var rc = new Rect(px, ty + i * rh, pw, rh); bool hit = Hit(rc, out hot);
                 if (hot) Fill(rc, Mark); else if (cur) Fill(rc, Faint);
-                var bx = new Rect(rc.x + 14, rc.y + 16, 18, 18); Frame(bx, 1.5f, Ink); if (cur) Pic(new Rect(bx.x - 1, bx.y - 9, 28, 28), CheckArt, Red);
-                Txt(new Rect(rc.x + 50, rc.y, 250, rh), LicenseSpec.TabName(lk), 20, Ink, TextAnchor.MiddleLeft, cur);
-                Txt(new Rect(rc.x + 300, rc.y, pw - 314, rh), CarOf[i], 16, cur ? Ink : Soft, TextAnchor.MiddleRight);
+                var bx = new Rect(rc.x + 14, rc.y + 13, 18, 18); Frame(bx, 1.5f, Ink); if (cur) Pic(new Rect(bx.x - 1, bx.y - 9, 28, 28), CheckArt, Red);
+                Txt(new Rect(rc.x + 50, rc.y, 250, rh), LicenseSpec.TabName(lk), 19, Ink, TextAnchor.MiddleLeft, cur);
+                Txt(new Rect(rc.x + 300, rc.y, pw - 314, rh), CarOf[i] + (road && !LicenseSpec.IsRegular(lk) ? " · 장내기능만" : ""), 15, cur ? Ink : Soft, TextAnchor.MiddleRight);
                 HLine(px, rc.yMax, pw, Rule); if (hit) r.SetLicense(lk);
             }
-            float iy = ty + rh * 5 + 14; float c3 = pw / 3f; string[] k3 = { "코스 길이", "합격 점수", "과제" }; string[] v3 = { "약 " + Mathf.RoundToInt(r.Course.RouteLength / 10f) * 10 + "m", (r.Road != null ? "70" : "80") + "점 이상", r.Road != null ? "도로주행" : tasks.Count + "개, 돌발 1회" };
+            float iy = ty + rh * 5 + 14; float c3 = pw / 3f;
+            string[] k3 = { road ? "코스" : "코스 길이", "합격 점수", road ? "출발" : "과제" };
+            string[] v3 = { road ? SimRoot.RoadCourseName + "코스 " + (r.Course.RouteLength / 1000f).ToString("0.0") + "km" : "약 " + Mathf.RoundToInt(r.Course.RouteLength / 10f) * 10 + "m", (road ? "70" : "80") + "점 이상", road ? (SimRoot.RoadCourseName == "B" ? "어정사거리" : "시험장 안") : tasks.Count + "개, 돌발 1회" };
             for (int i = 0; i < 3; i++) { Txt(new Rect(px + c3 * i + 2, iy, c3, 20), k3[i], 14, Soft); Txt(new Rect(px + c3 * i + 2, iy + 20, c3, 28), v3[i], 20, Ink, TextAnchor.MiddleLeft, true); if (i > 0) VLine(px + c3 * i - 14, iy + 3, 42, Rule); }
-            if (Solid(new Rect(px, iy + 66, pw, 62), "시험 시작", 25)) r.StartExam();
-            Txt(new Rect(px, iy + 134, pw, 22), "처음부터 끝까지 달립니다. 실격하거나 " + (r.Road != null ? 70 : 80) + "점 아래로 내려가면 바로 끝납니다.", 14, Soft);
-            float by = iy + 168; float cw = pw / 3f;
+            if (Event.current.type == EventType.Repaint) menuStart = drawn.Count;
+            if (Solid(new Rect(px, iy + 62, pw, 62), road ? SimRoot.RoadCourseName + "코스 시험 시작" : "시험 시작", 25)) r.StartExam();
+            Txt(new Rect(px, iy + 128, pw, 22), road ? "음성 안내를 따라 끝까지 달립니다. 실격하거나 70점 아래로 내려가면 바로 끝납니다." : "처음부터 끝까지 달립니다. 실격하거나 80점 아래로 내려가면 바로 끝납니다.", 14, Soft);
+            float by = iy + 160; float cw = pw / 3f;
             if (Cell(new Rect(px, by, cw - 4, 40), "조작법")) r.ShowHelp = true;
             if (Cell(new Rect(px + cw + 2, by, cw - 4, 40), "설정")) r.ShowSettings = true;
             int dev = PhoneDash.Devices; if (Cell(new Rect(px + cw * 2 + 4, by, cw - 4, 40), dev > 0 ? "폰 " + dev + "대 연결됨" : "폰을 계기판으로")) { r.ShowPhone = true; PhoneDash.Start(); }
             if (Cell(new Rect(px, by + 47, cw * 1.5f - 2, 40), Screen.fullScreen ? "창으로 보기" : "전체 화면으로 보기")) r.ToggleFullscreen();
             if (Cell(new Rect(px + cw * 1.5f + 4, by + 47, cw * 1.5f - 4, 40), "끝내기")) r.Quit();
-            Txt(new Rect(px, a.yMax - 44, pw, 34), GamePad.Connected ? GamePad.Name + (GamePad.Name.Contains("패드") ? "" : " 패드") + " 연결됨. 십자키로 고르고 " + GamePad.South + " 버튼으로 누릅니다." : "시험장마다 코스와 차가 다릅니다. 응시할 시험장의 안내를 먼저 확인하세요.", 13, Soft, TextAnchor.MiddleLeft, false, true);
-            // ── 오른쪽: 과제 목록
-            bool roadOk = LicenseSpec.IsRegular(r.License); var b = new Rect(a.xMax + gap, y, w2, Mathf.Min(h, 116f + count * 46f + (roadOk ? 64f : 0f))); Sheet(b); float qx = b.x + 26, qw = b.width - 52;
-            Txt(new Rect(qx, b.y + 26, qw, 34), "과제별 연습", 24, Ink, TextAnchor.MiddleLeft, true); Txt(new Rect(qx, b.y + 60, qw, 40), "감점과 실격을 알려 주기만 하고 계속 달립니다.", 14, Soft, TextAnchor.UpperLeft, false, true);
-            HLine(qx, b.y + 90, qw, Ink, 2); float lh = Mathf.Min(46f, (h - 112f) / count);
-            for (int i = 0; i < count; i++)
+            Txt(new Rect(px, a.yMax - 40, pw, 32), GamePad.Connected ? GamePad.Name + (GamePad.Name.Contains("패드") ? "" : " 패드") + " 연결됨. 십자키로 고르고 " + GamePad.South + " 버튼으로 누릅니다." : "고른 시험·면허·코스는 다음에 켤 때도 그대로 남습니다.", 13, Soft, TextAnchor.MiddleLeft, false, true);
+            // ── 오른쪽
+            if (road) DrawRoadSide(new Rect(a.xMax + gap, y, w2, h), tasks.Count);
+            else
             {
-                bool hot; var rc = new Rect(qx, b.y + 92 + i * lh, qw, lh); bool hit = Hit(rc, out hot); if (hot) Fill(rc, Mark);
-                Txt(new Rect(rc.x + 4, rc.y, 30, lh), (i + 1).ToString(), 15, Soft, TextAnchor.MiddleRight); Txt(new Rect(rc.x + 48, rc.y, qw - 50, lh), i < tasks.Count ? tasks[i].Name : r.Course.Emergency.Name, 17, i < tasks.Count ? Ink : Red);
-                HLine(qx, rc.yMax, qw, Rule); if (hit) r.StartPractice(i);
+                var b = new Rect(a.xMax + gap, y, w2, Mathf.Min(h, 116f + count * 46f)); Sheet(b); float qx = b.x + 26, qw = b.width - 52;
+                Txt(new Rect(qx, b.y + 26, qw, 34), "과제별 연습", 24, Ink, TextAnchor.MiddleLeft, true); Txt(new Rect(qx, b.y + 60, qw, 40), "감점과 실격을 알려 주기만 하고 계속 달립니다.", 14, Soft, TextAnchor.UpperLeft, false, true);
+                HLine(qx, b.y + 90, qw, Ink, 2); float lh = Mathf.Min(46f, (b.height - 116f) / count);
+                for (int i = 0; i < count; i++)
+                {
+                    bool hot; var rc = new Rect(qx, b.y + 92 + i * lh, qw, lh); bool hit = Hit(rc, out hot); if (hot) Fill(rc, Mark);
+                    Txt(new Rect(rc.x + 4, rc.y, 30, lh), (i + 1).ToString(), 15, Soft, TextAnchor.MiddleRight); Txt(new Rect(rc.x + 48, rc.y, qw - 50, lh), i < tasks.Count ? tasks[i].Name : r.Course.Emergency.Name, 17, i < tasks.Count ? Ink : Red);
+                    HLine(qx, rc.yMax, qw, Rule); if (hit) r.StartPractice(i);
+                }
             }
-            if (roadOk && Cell(new Rect(qx, b.yMax - 58f, qw, 44f), r.RoadMode ? "장내기능 코스로 돌아가기" : "도로주행 A코스 (용인)", false, 17)) r.SetRoad(!r.RoadMode);
             if (r.BusMsgT > 0f) Notice(new Vector2(x + (w1 + w2 + gap) * 0.5f, y - 36), r.BusMsg, 17);
+        }
+
+        /// <summary>도로주행일 때 오른쪽: 코스 고르기, 연습 주행, 교통량·끼워 주기.</summary>
+        void DrawRoadSide(Rect b, int taskCount)
+        {
+            var keys = new List<string>(); var rc0 = RoadCourse.Load(); foreach (var k in new[] { "A", "B", "C", "D" }) if (rc0.Courses.ContainsKey(k)) keys.Add(k);
+            Sheet(b); float qx = b.x + 26, qw = b.width - 52, cy = b.y + 26;
+            Txt(new Rect(qx, cy, qw, 34), "3. 코스 고르기", 24, Ink, TextAnchor.MiddleLeft, true); cy += 40;
+            Txt(new Rect(qx, cy, qw, 20), "용인운전면허시험장 도로주행 코스", 14, Soft); cy += 26; HLine(qx, cy, qw, Ink, 2); cy += 6;
+            foreach (var k in keys)
+            {
+                bool cur = SimRoot.RoadCourseName == k, hot; var rc = new Rect(qx, cy, qw, 74); bool hit = Hit(rc, out hot);
+                if (hot) Fill(rc, Mark); else if (cur) Fill(rc, Ink);
+                Color fg = cur && !hot ? Paper : Ink; var S = rc0.Courses[k].S; float len = S != null && S.Length > 0 ? S[S.Length - 1] : 0f;
+                Txt(new Rect(rc.x + 12, rc.y + 6, qw - 24, 28), k + "코스", 20, fg, TextAnchor.MiddleLeft, true);
+                Txt(new Rect(rc.x + 12, rc.y + 6, qw - 24, 28), (len / 1000f).ToString("0.0") + " km", 15, fg, TextAnchor.MiddleRight);
+                string way; CourseWay.TryGetValue(k, out way); Txt(new Rect(rc.x + 12, rc.y + 32, qw - 24, 40), way ?? "", 13, cur && !hot ? new Color(0.85f, 0.85f, 0.82f) : Soft, TextAnchor.UpperLeft, false, true);
+                if (!cur) HLine(qx, rc.yMax, qw, Rule); cy += 76;
+                if (hit && !cur) r.SetRoad(true, k);
+            }
+            cy += 10; Txt(new Rect(qx, cy, qw, 20), "연습 (계속 달림)", 14, Soft); cy += 22;
+            if (Cell(new Rect(qx, cy, qw, 42), "연습 주행: 감점만 알려 줌", false, 16)) r.StartPractice(0); cy += 48;
+            if (Cell(new Rect(qx, cy, qw, 42), "자유 주행: 채점 없음", false, 16)) r.StartPractice(taskCount); cy += 58;
+            Txt(new Rect(qx, cy, qw, 20), "다른 차 (누를 때마다 바뀜)", 14, Soft); cy += 22; float hw = (qw - 8f) * 0.5f;
+            if (Cell(new Rect(qx, cy, hw, 42), "교통량: " + TrafficNames[Options.Traffic], false, 15)) Options.Traffic = (Options.Traffic + 1) % 4;
+            if (Cell(new Rect(qx + hw + 8f, cy, hw, 42), "끼워 주기: " + MannerNames[Options.Manners], false, 15)) Options.Manners = (Options.Manners + 1) % 3;
         }
 
         /// <summary>가운데 맞춘 짧은 알림 띠.</summary>
@@ -322,7 +374,7 @@ namespace BusSim
             // ── 오른쪽 위: 과제 이름과 점수 한 줄. 시간이 걸린 일(남은 초 등)이 있을 때만 한 줄 더 나온다.
             //    감점 내역은 차 안 채점 화면과 가운데 알림에 나오므로 여기서는 길을 가리지 않게 뺀다.
             var cur = ex.Current; var em = r.Course.Emergency; if (em.Active && (em.Busy || cur == null)) cur = em; bool road = r.Road != null, alarm = cur == em && !r.AwaitOrder && !road;
-            string name = road ? "도로주행 A코스" : r.AwaitOrder ? "시험 준비" : alarm ? "돌발  " + cur.Name : cur != null ? (ex.CurIndex + 1) + "/" + r.Course.Tasks.Count + "  " + cur.Name : "모든 과제 완료", st = !road && !r.AwaitOrder && cur != null && cur.Active ? Keys(cur.Status(ex)) : "";
+            string name = road ? "도로주행 " + SimRoot.RoadCourseName + "코스" : r.AwaitOrder ? "시험 준비" : alarm ? "돌발  " + cur.Name : cur != null ? (ex.CurIndex + 1) + "/" + r.Course.Tasks.Count + "  " + cur.Name : "모든 과제 완료", st = !road && !r.AwaitOrder && cur != null && cur.Active ? Keys(cur.Status(ex)) : "";
             float nw = Mathf.Min(Wide(name, 15, true), 250f), sw = nw + 72f; var s = new Rect(right - sw, m, sw, 30); Fill(s, alarm ? Red : Night);
             Txt(new Rect(s.x + 12, s.y, nw, 30), Cut(name, 15, nw + 1f), 15, Color.white, TextAnchor.MiddleLeft, true); Fill(new Rect(s.xMax - 48, s.y, 48, 30), Paper); Txt(new Rect(s.xMax - 48, s.y, 48, 30), ex.Score.ToString(), 18, ex.Score >= 80 ? Ink : Red, TextAnchor.MiddleCenter, true);
             if (st.Length > 0) { float tw = Mathf.Min(Wide(st, 14), 290f), th = Tall(st, 14, tw + 1f) + 8f; var q = new Rect(right - tw - 24, s.yMax, tw + 24, th); Fill(q, Paper); Txt(new Rect(q.x + 12, q.y + 4, tw + 1f, th), st, 14, Red, TextAnchor.UpperLeft, false, true); }
@@ -330,7 +382,7 @@ namespace BusSim
             string hi = r.AwaitOrder ? Keys(PrepText()) : cur != null && !(cur.Active && r.ExamMode) ? Keys(cur.Hint) : ""; object hk = r.AwaitOrder ? (object)"prep" : cur;
             if (!Equals(hk, hintFor)) { hintFor = hk; hintAt = Time.time; } hintTop = RefH - 92f;
             if (hi.Length > 0 && (r.AwaitOrder || Time.time - hintAt < 10f)) { float hh = Tall(hi, 15, 716f) + 14f; var q = new Rect((W - 748f) * 0.5f - 60f, RefH - 98f - hh, 748f, hh); Fill(q, Paper); Txt(new Rect(q.x + 16, q.y + 7, 716f, hh), hi, 15, Ink, TextAnchor.UpperLeft, false, true); hintTop = q.y; }
-            float ry = 116f;
+            float ry = 116f; { float mb, mx; if (rig.RoomMirrorOnScreen(out mb, out mx) && mx * W > right - 330f) ry = Mathf.Max(ry, mb * RefH + 12f); } // 룸미러를 가리지 않게 그 아래로
             // ── 거울: 차에 달린 거울이 화면에 안 보일 때만 띄운다
             if (rig.ShowMirrors)
             {

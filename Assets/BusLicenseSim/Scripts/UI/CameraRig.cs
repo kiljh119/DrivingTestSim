@@ -104,6 +104,13 @@ namespace BusSim
             if (CurrentMode != Mode.Driver || Main == null) return false;
             return InView(left ? leftCam : rightCam);
         }
+        /// <summary>운전석 화면에서 룸미러의 아래 끝(화면 위에서 잰 비율)과 가로 위치. 보이지 않으면 false.</summary>
+        public bool RoomMirrorOnScreen(out float bottom, out float x)
+        {
+            bottom = 0f; x = 0f; if (CurrentMode != Mode.Driver || Main == null || roomCam == null) return false;
+            Vector3 c = Main.WorldToViewportPoint(roomCam.transform.position), b = Main.WorldToViewportPoint(roomCam.transform.position - Vector3.up * 0.13f);
+            if (c.z <= 0f || c.y < 0f || c.y > 1.05f) return false; bottom = 1f - Mathf.Min(c.y, b.y); x = c.x; return true;
+        }
         public bool RoundInView(int i) { return CurrentMode == Mode.Driver && Main != null && InView(roundCam[i]); }
         bool InView(Camera c)
         {

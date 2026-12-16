@@ -108,6 +108,19 @@ namespace BusSim
                     break;
             }
             Globals(); bool asp = kind == "asphalt", con = kind == "concrete";
+            // 사진 텍스처(Poly Haven, CC0)가 있으면 그것을 쓴다. 크기는 사진이 실제로 덮는 넓이(m)
+            string photo = null; float photoSize = 0f;
+            switch (kind) { case "asphalt": photo = "asphalt_04"; photoSize = 4.04f; break; case "concrete": photo = "concrete_floor_02"; photoSize = 2f; break; case "curb": photo = "concrete_wall_008"; photoSize = 2.71f; break; case "grass": photo = "grass_ground"; photoSize = 2.51f; break; }
+            var ptex = photo != null ? Resources.Load<Texture2D>("Tex/" + photo) : null;
+            if (ptex != null)
+            {
+                ptex.anisoLevel = 8; ptex.wrapMode = TextureWrapMode.Repeat;
+                m = new Material(Resources.Load<Shader>("BusGround")) { mainTexture = ptex };
+                m.SetFloat("_Size", photoSize); m.SetFloat("_Mix", 0.3f); m.SetFloat("_Macro", kind == "grass" ? 0.45f : 0.18f);
+                m.SetFloat("_Road", asp ? 1f : con ? 0.8f : 0f); m.SetFloat("_Patch", asp ? 0.7f : 0f); m.SetFloat("_Smooth", smooth);
+                m.SetColor("_Tint", asp ? new Color(0.60f, 0.61f, 0.63f) : kind == "grass" ? new Color(0.80f, 0.92f, 0.70f) : kind == "curb" ? new Color(0.92f, 0.92f, 0.92f) : Color.white); // 사진이 실제 한낮 아스팔트보다 밝다
+                mats[kind] = m; return m;
+            }
             m = new Material(Resources.Load<Shader>("BusGround")) { mainTexture = MakeTex(1024, 1024, f, true) };
             m.SetFloat("_Size", kind == "forest" ? 95f : 12f); m.SetFloat("_Macro", kind == "curb" ? 0.22f : asp ? 0.20f : con ? 0.24f : 0.5f);
             m.SetFloat("_Road", asp ? 1f : con ? 0.8f : 0f); m.SetFloat("_Patch", asp ? 1f : con ? 0.45f : 0f); m.SetFloat("_Smooth", smooth);

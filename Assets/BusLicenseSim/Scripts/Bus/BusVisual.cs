@@ -18,7 +18,7 @@ namespace BusSim
         Transform root;
         float front, rear, hw;
         readonly Transform[] steerPivots = new Transform[2];
-        readonly Transform[] spinners = new Transform[4];
+        readonly Transform[] spinners = new Transform[4]; float visSpin, lastSpin;
         Transform steeringWheel, speedNeedle, rpmNeedle, airNeedle, leverPivot, handbrakePivot, clutchP, brakeP, gasP;
         readonly List<Renderer> leftLamps = new List<Renderer>(), rightLamps = new List<Renderer>(), brakeLamps = new List<Renderer>(), reverseLamps = new List<Renderer>();
         readonly List<Renderer> headLamps = new List<Renderer>(), highLamps = new List<Renderer>();
@@ -487,7 +487,9 @@ namespace BusSim
         {
             if (bus == null) return;
             for (int i = 0; i < 2; i++) if (steerPivots[i] != null) steerPivots[i].localRotation = Quaternion.Euler(0, bus.WheelAngleDeg, 0);
-            for (int i = 0; i < 4; i++) if (spinners[i] != null) spinners[i].localRotation = Quaternion.Euler(bus.WheelSpinDeg % 360f, 0, 0);
+            // 빠르면 바큇살이 멈추거나 거꾸로 도는 것처럼 보이므로(화면 깜빡임과 맞물림) 한 장면에 최대 31°만 돌린다
+            float dSpin = Mathf.DeltaAngle(lastSpin, bus.WheelSpinDeg % 360f); lastSpin = bus.WheelSpinDeg % 360f; visSpin = Mathf.Repeat(visSpin + Mathf.Clamp(dSpin, -31f, 31f), 360f);
+            for (int i = 0; i < 4; i++) if (spinners[i] != null) spinners[i].localRotation = Quaternion.Euler(visSpin, 0, 0);
             if (steeringWheel != null) steeringWheel.localRotation = Quaternion.Euler(0, bus.SteerWheelDeg, 0);
             if (speedNeedle != null) Dial(speedNeedle, bus.SpeedKmh / 120f);
             if (rpmNeedle != null) Dial(rpmNeedle, bus.Rpm / Mathf.Max(3000f, s.MaxRpm));

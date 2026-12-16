@@ -65,6 +65,8 @@ namespace BusSim
         public Vector2 Pos;
         public float Heading;
         public float Speed;             // m/s (+전진, -후진)
+        public float LatVel, YawRate;   // 무게중심 옆 속도(m/s, +오른쪽), 회전 속도(rad/s, +시계방향): 빠를 때 타이어가 옆으로 밀리는 계산
+        public float SlipAngle, LatAccel; // 가장 크게 미끄러지는 바퀴의 옆 미끄럼각(rad), 옆 가속도(m/s², +오른쪽)
         public float SteerWheelDeg;     // 핸들 각도(+우)
         float steerRate;                // 핸들이 도는 속도(도/초, +우)
         public float Throttle, BrakePedal, ClutchPedal; // 0..1 (클러치 1 = 끝까지 밟음)
@@ -155,10 +157,11 @@ namespace BusSim
         }
 
         void Msg(string s) { if (OnMessage != null) OnMessage(s); }
+        static float Tanh(float x) { x = Mathf.Clamp(x, -9f, 9f); float e = Mathf.Exp(2f * x); return (e - 1f) / (e + 1f); }
 
         public void ResetTo(Pose p, bool engineOn, bool belt, float air)
         {
-            Pos = p.P; Heading = p.H; Speed = 0f;
+            Pos = p.P; Heading = p.H; Speed = 0f; LatVel = YawRate = SlipAngle = LatAccel = 0f;
             SteerWheelDeg = 0f; steerRate = 0f; mousePend = 0f; keyHold = 0f; pendingGear = None; Throttle = BrakePedal = ClutchPedal = 0f; BrakeApplied = 0f;
             Gear = 0; AutoSlot = 0; // 자동은 P, 수동은 N
             EngineOn = engineOn; EngineRadS = engineOn ? Spec.IdleRpm / RadToRpm : 0f;
@@ -652,11 +655,27 @@ namespace BusSim
                 float fr = frictionF / s.Mass * h;
                 if (Mathf.Abs(vt) <= fr) vt = 0f;
                 else vt -= Mathf.Sign(vt) * fr;
-                Speed = vt;
+                float ax = (vt - Speed) / h; Speed = vt;
 
-                float delta = WheelAngleDeg * Mathf.Deg2Rad;
-                float dpsi = Speed * Mathf.Tan(delta) / s.Wheelbase * h;
-                Pos += Geo.Fwd(Heading + dpsi * 0.5f) * Speed * h;
+                // 조향: 느릴 때는 바퀴가 미끄러지지 않는 기하 모델(장내 코스 그대로), 빠를수록 타이어 옆 미끄럼(접지 한계)이 있는 2바퀴 모델
+                float delta = WheelAngleDeg * Mathf.Deg2Rad, L = s.Wheelbase, bR = L * 0.5f, aF = L - bR;
+                float rk = Speed * Mathf.Tan(delta) / L, wDyn = Mathf.Clamp01((Speed - 7f) / 5f); // 시속 25km 아래(유턴·기능시험장)에서는 바퀴가 미끄러지지 않는다
+                if (wDyn > 0f)
+                {
+                    float mu = s.Style == VehicleStyle.Bus ? 0.72f : s.Style == VehicleStyle.Truck ? 0.78f : 0.9f;
+                    float fzF = s.Mass * 9.81f * bR / L, fzR = s.Mass * 9.81f * aF / L, iz = s.Mass * aF * bR * 1.1f;
+                    float lim = Mathf.Sqrt(Mathf.Max(0.05f, 1f - Mathf.Pow(ax / (mu * 9.81f), 2f))); // 세게 밟거나 가속하면 옆으로 버틸 힘이 준다(마찰원)
+                    float alF = Mathf.Atan2(LatVel + aF * YawRate, Speed) - delta, alR = Mathf.Atan2(LatVel - bR * YawRate, Speed);
+                    float capF = mu * fzF * lim, capR = mu * fzR * lim;
+                    float fyF = -capF * Tanh(14f * fzF * alF / capF), fyR = -capR * Tanh(14f * fzR * alR / capR);
+                    float vyD = LatVel + ((fyF * Mathf.Cos(delta) + fyR) / s.Mass - Speed * YawRate) * h;
+                    float rD = YawRate + (aF * fyF * Mathf.Cos(delta) - bR * fyR) / iz * h;
+                    LatVel = Mathf.Lerp(bR * rk, vyD, wDyn); YawRate = Mathf.Lerp(rk, rD, wDyn);
+                    SlipAngle = Mathf.Max(Mathf.Abs(alF), Mathf.Abs(alR)) * wDyn; LatAccel = (fyF * Mathf.Cos(delta) + fyR) / s.Mass * wDyn;
+                }
+                else { LatVel = bR * rk; YawRate = rk; SlipAngle = 0f; LatAccel = Speed * rk; }
+                float dpsi = YawRate * h;
+                Pos += (Geo.Fwd(Heading + dpsi * 0.5f) * Speed + Geo.Right(Heading + dpsi * 0.5f) * (LatVel - bR * YawRate)) * h; // Pos 는 뒷축 가운데
                 Heading += dpsi;
                 WheelSpinDeg += Speed * h / s.TireRadius * Mathf.Rad2Deg;
             }
@@ -722,7 +741,7 @@ namespace BusSim
                 if (blockedByCurb)
                 {
                     Pos = prevPos;
-                    Heading = prevHeading;
+                    Heading = prevHeading; LatVel = YawRate = 0f;
                     Speed = -Speed * 0.22f;
                     if (Mathf.Abs(Speed) < 0.08f) Speed = 0f;
                 }
@@ -775,7 +794,7 @@ namespace BusSim
             float hRL = Course != null ? Course.WheelHeight(WheelPos(2)) : 0f;
             float hRR = Course != null ? Course.WheelHeight(WheelPos(3)) : 0f;
             Pitch = Mathf.Atan2((hFL + hFR) * 0.5f - (hRL + hRR) * 0.5f, Spec.Wheelbase);
-            Roll = Mathf.Atan2((hFL + hRL) * 0.5f - (hFR + hRR) * 0.5f, (Spec.FrontTrack + Spec.RearTrack) * 0.5f);
+            Roll = Mathf.Atan2((hFL + hRL) * 0.5f - (hFR + hRR) * 0.5f, (Spec.FrontTrack + Spec.RearTrack) * 0.5f) - Mathf.Clamp(LatAccel * (Spec.Style == VehicleStyle.Bus ? 0.009f : 0.006f), -0.09f, 0.09f); // 돌 때 차체가 바깥으로 기운다
             float hRear = (hRL + hRR) * 0.5f + BumpY;
             transform.position = Geo.To3(Pos, hRear);
             transform.rotation = Quaternion.Euler(-Pitch * Mathf.Rad2Deg, Heading * Mathf.Rad2Deg, -Roll * Mathf.Rad2Deg);

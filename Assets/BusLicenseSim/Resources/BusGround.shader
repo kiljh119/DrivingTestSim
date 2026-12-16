@@ -10,6 +10,7 @@ Shader "BusSim/Ground"
         _Patch ("Repairs", Range(0,1)) = 0
         _Smooth ("Smoothness", Range(0,1)) = 0.08
         _Mix ("Rotated mix", Range(0,1)) = 0.38
+        _Tint ("Tint", Color) = (1,1,1,1)
     }
     SubShader
     {
@@ -17,7 +18,7 @@ Shader "BusSim/Ground"
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows
         #pragma target 3.0
-        sampler2D _MainTex, _BusNoise, _BusWear; float4 _BusWearRect; float _Size; half _Macro, _Road, _Patch, _Smooth, _Mix;
+        sampler2D _MainTex, _BusNoise, _BusWear; float4 _BusWearRect; float _Size; half _Macro, _Road, _Patch, _Smooth, _Mix; fixed4 _Tint;
         struct Input { float3 worldPos; float3 worldNormal; };
         float hash (float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
         void surf (Input IN, inout SurfaceOutputStandard o)
@@ -27,7 +28,7 @@ Shader "BusSim/Ground"
             fixed3 c = tex2D(_MainTex, p / _Size).rgb * (1 - _Mix) + tex2D(_MainTex, r / (_Size * 0.618)).rgb * _Mix;
             fixed4 n = tex2D(_BusNoise, p / 43.0), n2 = tex2D(_BusNoise, r / 19.0);
             half m = n.r * 0.6 + n2.g * 0.4 - 0.5;
-            c *= 1 + m * _Macro * 2;
+            c *= (1 + m * _Macro * 2) * _Tint.rgb;
             half s = _Smooth;
             if (_Patch > 0 && up > 0.5)
             {

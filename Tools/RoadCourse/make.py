@@ -11,7 +11,7 @@ import sys, os, json, math, struct, io, urllib.request, heapq, collections, pick
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
-import shapely
+import shapely, shapely.affinity
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box
 from shapely.ops import unary_union
 import course_a as A
@@ -81,6 +81,8 @@ class Ref:
 
 REF = {}
 for k, w in A.REF.items():
+    if k == 'Y':  # 용구대로는 두 갈래로 나뉜 곳이 있어 길찾기 대신 적어 둔 가운데 선을 그대로 쓴다
+        REF[k] = Ref(w, -math.dist(w[0], w[1]) - math.dist(w[1], w[2])); continue
     p = []
     for a, b in zip(w, w[1:]): p += route(a, b)[:-1]
     p.append(N[near(w[-1])])
@@ -244,7 +246,7 @@ J = REF['J']
 for Tb, d in ((T['F'], 1), (T['B'], -1)):  # 지하차도 안
     n = len(Tb[830])
     for i in range(1, n - 1): dashed('whiteT', J, lambda s: tab(Tb, s)[i], 830, 1505)
-    solid('yellowT', J, lambda s: tab(Tb, s)[0] + d * .1, 830, 1505); solid('whiteT', J, lambda s: tab(Tb, s)[-1], 830, 1505)
+    solid('yellowT', J, lambda s: tab(Tb, s)[0] + d * .1, 830, 1505); solid('yellowT' if d > 0 else 'whiteT', J, lambda s: tab(Tb, s)[-1], 830, 1505)  # 동쪽으로 가는 굴은 벽 쪽 가장자리선도 노란색(로드뷰 2026-07)
 RAILT = np.array([J.at(s, (tab(T['F'], s)[0] + tab(T['B'], s)[0]) / 2) for s in span(830, 1505, 4)])
 for a, b in ((830, 1108), (1204, 1505)):  # 지하차도 옆 지상 차로
     dashed('white', J, lambda s: tab(T['SF'], s)[1], a, b)
@@ -418,6 +420,17 @@ for a, la, b, lb, kind in A.TURNS:
         if kind == 'U':
             ix = lambda k, q: int(np.argmin(np.hypot(*(LANES[k]['p'] - REF[q[0]].at(q[2])).T))); link(sa[i], sb[j], 'U', ix(sa[i], a), ix(sb[j], b))
         else: link(sa[i], sb[j], kind)
+# 노면 색깔 유도선: 들어오는 차로 끝 30 m + 교차로 안 연결 차로 가운데에 45 cm 띠
+for a, la, b, lb, col in A.GUIDE:
+    sa = LEGL[(a, 1)] if isinstance(a, str) else findb(*a); sb = LEGL[(b, 0)] if isinstance(b, str) else findb(*b)
+    for i, j in zip(la, lb):
+        if ('c', sa[i], sb[j]) not in KEY: print('!! 유도선 차로 없음', a, i, b, j); continue
+        P = np.asarray(LANES[sa[i]]['p'])[:, :2]; d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; P = P[d >= d[-1] - 30]
+        P = np.vstack([P, np.asarray(LANES[KEY[('c', sa[i], sb[j])]]['p'])[:, :2]])
+        for p0, p1 in zip(P, P[1:]):
+            t = p1 - p0; L = np.hypot(*t)
+            if L < .05: continue
+            n = np.array([t[1], -t[0]]) / L * .225; LAY[col].append(np.array([p0 - n, p0 + n, p1 + n, p1 - n]))
 # 작은 길로 드나드는 차로. 신호등 없이 양보하며 움직인다(stop = -2)
 for n, (r, s, wid) in enumerate(A.SIDES):
     pts = LineString([N[i] for i in next(e for e in WAYS if e['id'] == wid)['nodes']]); R = REF[r]; best = None
@@ -443,6 +456,7 @@ dead = [(l['road'], *map(int, l['p'][-1]), ARW.get(i)) for i, l in enumerate(LAN
 print('막다른 차로', dead)
 
 turns = unary_union([LineString(l['p'][:, :2]).buffer(2.4 if l['turn'] != 'U' else 1.2) for l in LANES if l['junc']])
+side.append(LineString(A.LEGS['start'][0]).buffer(5.5))  # 시험장 안 출발 길은 주차장처럼 넓게 포장돼 있다
 pave = unary_union([main, turns] + side)
 pave = pave.buffer(5.5).buffer(-5.501).buffer(0).buffer(-.4).buffer(.4)  # 모퉁이를 둥글게
 openT = band('J', T['wall0'], T['cover'][0], tb, tf).union(band('J', T['cover'][1], T['wall1'], tb, tf))  # 위가 트인 지하차도
@@ -460,7 +474,7 @@ for e in DB:
     p = [NB[i] for i in e['nodes'] if i in NB]
     if 'building' in t and len(p) > 3:
         g = Polygon(p).buffer(0)
-        if g.geom_type == 'Polygon' and g.area >= 15: bl.append((g, t))
+        if g.geom_type == 'Polygon' and g.area >= 15: bl.append((g, t, e['id']))
     elif t.get('landuse') in ('grass', 'forest', 'village_green', 'cemetery', 'flowerbed') or t.get('natural') == 'wood' or t.get('leisure') in ('park', 'garden'):
         if len(p) > 3: green.append(Polygon(p).buffer(0))
     elif t.get('railway') in ('light_rail', 'rail'): rails.append((LineString(p), t))
@@ -471,11 +485,21 @@ def num(v):
     except Exception: return None
 
 
-apt = [(g.centroid, num(t['building:levels'])) for g, t in bl if t['building'] in ('apartments', 'residential') and num(t.get('building:levels'))]
+apt = [(g.centroid, num(t['building:levels'])) for g, t, _ in bl if t['building'] in ('apartments', 'residential') and num(t.get('building:levels'))]
 aptT = cKDTree([(c.x, c.y) for c, _ in apt])
-BUILD = []; solid2 = main.union(pave.buffer(.5)); mainB = main.buffer(2.6)
-for g, t in bl:
+BUILD = []; BID = []; CITY = []; solid2 = main.union(pave.buffer(.5)); mainB = main.buffer(2.6)
+KINDS = dict(alu=10, stone=11, glassblue=12, white=13, plaster=14, brick=15)
+for g, t, oid in bl:
+    ov = getattr(A, 'REAL', {}).get(oid)
+    if ov and 'shift' in ov: g = shapely.affinity.translate(g, *ov['shift'])
     d = g.distance(axis); k = t['building']; lv = num(t.get('building:levels')); h = num(t.get('height')); nm = t.get('name') or ''
+    if ov:  # 로드뷰로 확인한 건물
+        if 'spec' in ov:  # 로드뷰를 보고 적은 생김새로 Blender 가 따로 짓는 건물
+            pg = shapely.geometry.polygon.orient(Polygon(g.exterior).simplify(.2), 1.0); CITY.append(dict(id=oid, p=[list(map(float, c)) for c in pg.exterior.coords[:-1]], **ov['spec']))
+            BID.append(oid); sp = ov['spec']; fh = sp.get('fh', 3.3); BUILD.append((pg, 98, int(sp.get('lv', 3)), float(sp.get('gh', 4.2 if sp.get('shop') else fh) + (sp.get('lv', 3) - 1) * fh), '#b%d' % oid)); continue
+        if 'model' in ov: BID.append(oid); BUILD.append((Polygon(g.exterior).simplify(.25), 99, int(ov.get('lv', 3)), float(ov.get('h', 12)), '#%s|%.3f|%.3f' % (ov['model'], *ov['face']))); continue
+        lv = ov.get('lv', lv or 3); st = KINDS[ov['kind']] + (100 if ov.get('shop') else 0); h = ov.get('h', lv * 3.6 + .6 + (.9 if ov.get('shop') else 0))
+        BID.append(oid); BUILD.append((Polygon(g.exterior).simplify(.25), st, int(lv), float(h), nm)); continue
     if k in ('apartments', 'residential') or (k == 'yes' and lv and lv >= 10): st = 0
     elif k in ('house', 'detached'): st = 3
     elif k in ('industrial', 'warehouse', 'garage', 'shed', 'roof'): st = 4
@@ -498,7 +522,8 @@ for g, t in bl:
             g = g.difference(mainB)
             if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda x: x.area)
             if g.is_empty or g.area < 12: continue
-    BUILD.append((Polygon(g.exterior).simplify(.25), st, int(lv), float(h), nm))
+    BID.append(oid); BUILD.append((Polygon(g.exterior).simplify(.25), st, int(lv), float(h), nm))
+json.dump(CITY, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../Models/city_a.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
 print('건물', len(BUILD), collections.Counter(b[1] for b in BUILD))
 
 
@@ -521,24 +546,27 @@ def laneat(r, d, s, l):
     return REF[r].at(s, tab(b[3] if d > 0 else b[4], s)[l:l + 2].mean())
 
 
-def routeline():
+def routeline(begin='start', ROUTE=A.ROUTE, end=None):
     out = []; tag = []
     def add(p, dz, n):
         for q, z in zip(p, dz): out.append((q[0], q[1], z)); tag.append(n)
-    s0 = LANES[LEGL[('start', 1)][0]]; add(s0['p'], s0['dz'], 0); r, d, ks = A.ROUTE[0]; e = s0['p']; p, _ = bez(e[-1], unit(e[-1] - e[-2]), laneat(r, d, *ks[0]), REF[r].dir(ks[0][0]) * d); add(p, np.zeros(len(p)), 0)
-    for n, (r, d, ks) in enumerate(A.ROUTE):
+    if begin == 'start':
+        s0 = LANES[LEGL[('start', 1)][0]]; add(s0['p'], s0['dz'], 0); r, d, ks = ROUTE[0]; e = s0['p']; p, _ = bez(e[-1], unit(e[-1] - e[-2]), laneat(r, d, *ks[0]), REF[r].dir(ks[0][0]) * d); add(p, np.zeros(len(p)), 0)
+    for n, (r, d, ks) in enumerate(ROUTE):
         if n:
-            q, e, kq = A.ROUTE[n - 1]; p, _ = bez(laneat(q, e, *kq[-1]), REF[q].dir(kq[-1][0]) * e, laneat(r, d, *ks[0]), REF[r].dir(ks[0][0]) * d); add(p, np.zeros(len(p)), n)
+            q, e, kq = ROUTE[n - 1]; p, _ = bez(laneat(q, e, *kq[-1]), REF[q].dir(kq[-1][0]) * e, laneat(r, d, *ks[0]), REF[r].dir(ks[0][0]) * d); add(p, np.zeros(len(p)), n)
         for (s0, l0), (s1, l1) in zip(ks, ks[1:]):
             b0, b1 = block(r, s0), block(r, s1)
             if b0 is None or b1 is None: raise SystemExit(f'구간 밖: {r} {s0} {s1}')
             for s in span(min(s0, s1), max(s0, s1), 2.0)[::d]:
                 i = 3 if d > 0 else 4; dz = 0.
-                if r == 'J' and 830 < s < 1505: o = tab(T['F'], s)[1:3].mean(); dz = -depth(s)
+                if r == 'J' and 830 < s < 1505: o = tab(T['F'] if d > 0 else T['B'], s)[1:3].mean(); dz = -depth(s)
                 elif b0 is b1:
                     f = np.clip((np.clip((s - s0) / (s1 - s0), 0, 1) - .2) / .6, 0, 1) if l0 != l1 else 0.; f = f * f * (3 - 2 * f); v = tab(b0[i], s); o = v[l0:l0 + 2].mean() * (1 - f) + v[l1:l1 + 2].mean() * f
                 else: f = (s - s0) / (s1 - s0); o = tab(b0[i], s0)[l0:l0 + 2].mean() * (1 - f) + tab(b1[i], s1)[l1:l1 + 2].mean() * f
                 add([REF[r].at(s, o)], [dz], n)
+    if end == 'start':  # 시험장 사거리를 건너 정문으로 들어간다
+        q, e, kq = ROUTE[-1]; s1 = LANES[LEGL[('start', 0)][0]]; f = s1['p']; p, _ = bez(laneat(q, e, *kq[-1]), REF[q].dir(kq[-1][0]) * e, f[0], unit(f[1] - f[0])); add(p, np.zeros(len(p)), len(ROUTE)); add(f, s1['dz'], len(ROUTE))
     p = np.array(out); keep = [0]
     for i in range(1, len(p)):
         if math.dist(p[i][:2], p[keep[-1]][:2]) > .8: keep.append(i)
@@ -547,6 +575,21 @@ def routeline():
 
 RT, RTAG = routeline(); print('시험 경로 %.0f m' % np.hypot(*np.diff(RT[:, :2], axis=0).T).sum())
 FIN = REF[A.FINISH[0]].at(A.FINISH[2], -15)
+COURSE = {}
+# 코스 위를 지나가는 다리(고속도로·고가차로·보행 육교): 다리 구간만 상판으로 세운다
+BRG = []
+for e in WAYS:
+    t = e['tags']; h = t['highway']
+    if t.get('bridge') != 'yes' or t.get('name') in A.NAMES.values() or t.get('name') == '강남대지하차도': continue
+    if h not in ('motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'footway'): continue
+    l = LineString([N[i] for i in e['nodes']])
+    if l.distance(axis) > 15 or l.intersection(own).length > .5 * l.length: continue
+    w = {'motorway': 3.5 * int(t.get('lanes', 3)) + 3, 'footway': 3.4}.get(h, 9.5 if h.endswith('_link') else 3.4 * int(t.get('lanes', 2)) + 2.5)
+    BRG.append((np.array(l.coords), w, 6.2 if h == 'footway' else 7.6))
+print('다리', len(BRG))
+for k, (b0, rt, e0) in A.COURSES.items():
+    c, ct = routeline(b0, rt, e0); fin = c[-6, :2] if e0 == 'start' else REF[e0[0]].at(e0[2], -15)
+    COURSE[k] = (c, ct, fin); print('코스', k, '%.0f m' % np.hypot(*np.diff(c[:, :2], axis=0).T).sum())
 
 
 # ───────── 면 나누기 ─────────
@@ -570,7 +613,11 @@ gm = os.path.join(SRC, 'green.npy'); gmap = np.load(gm) if os.path.exists(gm) el
 gat = lambda p: gmap[np.clip(((p[..., 1] - Y0) / 4).astype(int), 0, gmap.shape[0] - 1), np.clip(((p[..., 0] - X0) / 4).astype(int), 0, gmap.shape[1] - 1)]
 cell = np.stack(np.meshgrid(*[(np.arange(5) - 2) * 2.4] * 2), -1).reshape(-1, 2)
 TRI = {'road': cells(pave, 10), 'walk': cells(walk, 10), 'ground': [], 'lot': [], 'far': cells(box(X0 + 1, Y0 + 1, X0 + STEP * (NX - 1) - 1, Y0 + STEP * (NY - 1) - 1).difference(axis.buffer(419)), 50)}
-for t in cells(gnd, 10): c = (np.floor(t.mean(0) / 10) + .5) * 10; TRI['ground' if gmap is None or (gat(c + cell) > 0).mean() > .45 else 'lot'].append(t)
+# 상가·공공건물 둘레 14 m 는 실제로 거의 포장(주차장·앞마당)이라, 위성에서 아주 푸른 곳만 풀로 둔다
+shop_area = unary_union([b[0].buffer(14) for b in BUILD if b[1] not in (0, 3)]); shapely.prepare(shop_area)
+for t in cells(gnd, 10):
+    c = (np.floor(t.mean(0) / 10) + .5) * 10; gr = 1.0 if gmap is None else (gat(c + cell) > 0).mean()
+    TRI['ground' if gr > (.85 if shop_area.contains(Point(*t.mean(0))) else .45) else 'lot'].append(t)
 print({k: len(v) for k, v in TRI.items()}, {k: len(v) for k, v in LAY.items()})
 CURB = []
 for g in getattr(pave, 'geoms', [pave]):
@@ -603,7 +650,7 @@ VIA = [np.array(l.segmentize(12).coords) for l, t in rails if t['railway'] == 'l
 print('나무', len(TREE), '가로등', len(LAMP), '봉', len(POST), '고가철도', len(VIA))
 
 # ───────── 저장 ─────────
-MAT = ['road', 'walk', 'ground', 'lot', 'far', 'white', 'yellow', 'red', 'whiteT', 'yellowT']; f = io.BytesIO(); CH = 160.  # 묶음 칸 크기
+MAT = ['road', 'walk', 'ground', 'lot', 'far', 'white', 'yellow', 'red', 'whiteT', 'yellowT', 'pink', 'green']; f = io.BytesIO(); CH = 160.  # 묶음 칸 크기
 def w(fm, *a): f.write(struct.pack('<' + fm, *a))
 def st(s): b = s.encode('utf-8'); w('H', len(b)); f.write(b)
 def arr(a, t='f'): f.write(np.asarray(a, '<f4' if t == 'f' else '<i4').tobytes())
@@ -650,5 +697,9 @@ for p in VIA: w('i', len(p)); arr(p)
 tt = span(830, 1505, 5); w('i', len(tt))  # 지하차도 단면: s, 기준선 점, 오른쪽 방향, 벽 안쪽 양 끝, 깊이
 for s in tt: p = J.at(s); d = J.dir(s); w('ffffffff', s, *p, d[1], -d[0], tb(s), tf(s), depth(s))
 w('ffffff', T['wall0'], T['cover'][0], T['cover'][1], T['canopy'][0], T['canopy'][1], T['wall1']); arr([REF['E'].at(144, o) for o in (-26, 14)])  # 보행 육교
+w('i', len(COURSE))  # 코스별 경로(A 포함): 이름, 점 수, 점(x, y, 깊이), 구간 번호, 도착점
+for k, (c, ct, fin) in COURSE.items(): st(k); w('i', len(c)); arr(c); arr(ct, 'i'); arr(fin)
+w('i', len(BRG))  # 위를 지나는 다리: 점 수, 점, 폭, 아래 도로에서 상판 윗면까지 높이
+for c, wd, ht in BRG: w('i', len(c)); arr(c); w('ff', wd, ht)
 os.makedirs(os.path.dirname(OUT), exist_ok=True); open(OUT, 'wb').write(f.getvalue()); print('저장', len(f.getvalue()) // 1024, 'KB', '차로', len(LANES))
-pickle.dump(dict(LAY=dict(LAY), LANES=LANES, RT=RT, pave=pave, BUILD=BUILD, TREE=TREE, KEY=KEY, trench=openT), open(os.path.join(SRC, 'out.pkl'), 'wb'))
+pickle.dump(dict(COURSE=COURSE, LAY=dict(LAY), LANES=LANES, RT=RT, pave=pave, BUILD=BUILD, BID=BID, TREE=TREE, KEY=KEY, trench=openT), open(os.path.join(SRC, 'out.pkl'), 'wb'))
