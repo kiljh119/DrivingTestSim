@@ -33,7 +33,7 @@ namespace BusSim
 
         public override string Status(ExamManager m)
         {
-            var R = (RoadCourse)m.C; return $"{guide.S / 1000f:0.0} / {R.RouteLength / 1000f:0.0} km" + (curLane != null && !curLane.Junction ? $"  제한 {curLane.Limit:0}km/h" : "") + (guide.Text != "" ? "  " + guide.Text : "");
+            var R = (RoadCourse)m.C; if (endStopped) return m.Bus.Spec.AutoTransmission ? "주차 브레이크를 채우고 P에 둔 뒤 시동을 끄세요" : "주차 브레이크를 채우고 1단에 넣은 뒤 시동을 끄세요"; return $"{guide.S / 1000f:0.0} / {R.RouteLength / 1000f:0.0} km" + (curLane != null && !curLane.Junction ? $"  제한 {curLane.Limit:0}km/h" : "") + (guide.Text != "" ? "  " + guide.Text : "");
         }
 
         public override void Tick(ExamManager m, float dt)
@@ -72,7 +72,7 @@ namespace BusSim
             if (accel > 3.6f && v < 8f && Ready("jump", 6f)) { m.Penalize(7, "급조작·급출발"); Unable(m); } // (9)
             bool cut = auto ? B.AutoSlot == 2 || B.AutoSlot == 0 : B.ClutchPedal > 0.8f || B.Gear == 0;
             if (cut && v > 5.5f) { coastT += dt; if (coastT > 3f && Ready("coast", 30f)) m.Penalize(5, auto ? "엔진브레이크 미숙 (달리면서 변속레버를 중립에 둠)" : "엔진브레이크 미숙 (클러치를 밟거나 중립으로 타력주행)"); } else coastT = 0f; // (18)
-            if (v > 8f && (B.SlipAngle > 0.075f || v > 14f && Mathf.Abs(B.LatAccel) > 5.2f)) { slideT += dt; if (slideT > 0.3f && Ready("slide", 8f)) m.Penalize(7, "핸들 조작 미숙 (급한 핸들 조작으로 타이어가 옆으로 밀림)"); } else slideT = 0f; // (22)
+            if (v > 8f && (B.SlipAngle > 0.105f || v > 14f && Mathf.Abs(B.LatAccel) > 5.2f)) { slideT += dt; if (slideT > 0.3f && Ready("slide", 8f)) m.Penalize(7, "핸들 조작 미숙 (급한 핸들 조작으로 타이어가 옆으로 밀림)"); } else slideT = 0f; // (22)
             if (!auto && Mathf.Max(B.ClutchShake, B.LugShake) > 0.55f && v > 0.2f) { shakeT += dt; if (shakeT > 1.5f && Ready("shake", 25f)) m.Penalize(5, "심한 진동 (클러치·기어 조작 불량)"); } else shakeT = 0f; // (10)
             if ((auto ? B.AutoSlot != 1 : B.Gear != -1) && B.Speed < -0.02f) { backM -= B.Speed * dt; if (backM > 1f && Ready("roll", 20f)) m.Disqualify("뒤로 1미터 이상 밀림 (교통사고를 일으킬 위험)"); } else if (B.Speed > 0.3f) backM = 0f;
             Gap(m, R, B, c, fw, v, off);
@@ -110,7 +110,7 @@ namespace BusSim
             if (endStopped)
             {
                 endT += dt; bool pb = B.ParkingBrake, gear = auto ? B.AutoSlot == 0 : B.Gear == 1 || B.Gear == -1, eng = !B.EngineOn;
-                if (!endSaid) { endSaid = true; m.Say("road_park"); }
+                endSaid = true;
                 if (pb && gear && eng || endT > 25f)
                 {
                     if (!pb) m.Penalize(5, "종료 후 주차 브레이크 미작동"); if (!eng) m.Penalize(5, "종료 후 엔진을 끄지 않음"); if (!gear) m.Penalize(5, auto ? "종료 후 변속레버를 P에 두지 않음" : "종료 후 기어를 1단이나 후진에 두지 않음"); // (44·45·46)
@@ -160,7 +160,7 @@ namespace BusSim
             if (!turnJudged && Mathf.Abs(deg) > 25f && (near != 0 || F != null && F.Junction && F.Turn != 0)) // 실제로 25도 넘게 돌았을 때 들어올 때의 방향지시등을 본다
             {
                 turnJudged = true; int dir = deg > 0f ? 1 : -1; string what = dir > 0 ? "우회전" : near == 3 ? "유턴" : "좌회전";
-                if (turnSig != dir) { if (Ready("sig", 4f)) m.Penalize(7, what + " 때 방향지시등을 켜지 않음"); } else if (turnDist < 30f && Ready("sig30", 4f)) m.Penalize(7, what + " 30m 앞에서부터 방향지시등을 켜지 않음");
+                if (turnSig != dir) { if (Ready("sig", 4f)) m.Penalize(7, what + " 때 방향지시등을 켜지 않음"); } else if (turnDist < 30f && guide.S > 120f /* D코스 첫 좌회전은 정문에서 너무 가까워 30 m 를 채울 수 없다 */ && Ready("sig30", 4f)) m.Penalize(7, what + " 30m 앞에서부터 방향지시등을 켜지 않음");
             }
             if (turnJudged) { outDist = 0f; if (kmh > SlowTurn + 2f && Mathf.Abs(B.YawRate) > 0.14f && F != null && F.Junction && Ready("slow", 15f)) m.Penalize(10, $"서행 위반 (교차로에서 돌 때 시속 {SlowTurn:0}km 초과)"); }
             if (F != null && !F.Junction && L0(R, B) || turnGone > 110f) inCross = false;

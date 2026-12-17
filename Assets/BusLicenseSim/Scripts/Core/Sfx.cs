@@ -7,7 +7,7 @@ namespace BusSim
     /// <summary>오디오 파일 없이 코드로 합성한 효과음(디젤 엔진, 깜빡이, 경고음, 감점음)과 시험장 안내 음성.</summary>
     public class Sfx : MonoBehaviour
     {
-        AudioSource engine, alarm, oneShot, voice;
+        AudioSource engine, alarm, oneShot, voice, skid;
         AudioClip beep, trill;
         readonly Queue<AudioClip> queue = new Queue<AudioClip>();
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
@@ -56,6 +56,9 @@ namespace BusSim
             voice = gameObject.AddComponent<AudioSource>();
             beep = Make("beep", 0.85f, t => Mathf.Sin(2 * Mathf.PI * 1000f * t) * Mathf.Clamp01(t * 60f) * Mathf.Clamp01((0.8f - t) * 60f) * 0.35f); // 삐이-
             trill = Make("trill", 0.45f, t => Mathf.Sin(2 * Mathf.PI * (t % 0.1f < 0.05f ? 1500f : 2000f) * t) * Mathf.Clamp01((0.42f - t) * 40f) * 0.35f); // 삐리릭
+            // 타이어가 밀리는 소리: 1초에 맞아떨어지는 높은 음 여러 개를 겹쳐 끽 소리를 낸다(잡음은 쓰지 않는다)
+            skid = gameObject.AddComponent<AudioSource>(); skid.loop = true; skid.volume = 0f;
+            skid.clip = Make("skid", 1f, t => { float w = 2f * Mathf.PI * t, v = 0f; foreach (int f in new[] { 690, 733, 781, 840, 903 }) v += Mathf.Sin(w * f + f + 0.9f * Mathf.Sin(w * (f % 13 + 5))); return v * 0.12f * (1f + 0.35f * Mathf.Sin(w * 23f)); });
             foreach (var c in Resources.LoadAll<AudioClip>("Voice")) clips[c.name] = c;
             LoadCustom();
         }
@@ -88,7 +91,7 @@ namespace BusSim
 
         public void UpdateEngine(bool on, float rpm, float throttle)
         {
-            if (engine == null) return;
+            if (engine == null) return; if (!on) Skid(0f, 0f);
             float baseVol = isGasoline ? (0.18f + 0.28f * throttle) : (0.25f + 0.35f * throttle);
             float targetVol = (on ? baseVol : 0f) * (voice.isPlaying ? 0.45f : 1f); // 안내가 나올 때는 엔진음을 낮춘다
             engine.volume = Mathf.MoveTowards(engine.volume, targetVol, Time.deltaTime * 2f);
@@ -96,6 +99,13 @@ namespace BusSim
             else if (engine.isPlaying && engine.volume <= 0.0001f) engine.Stop();
             float refRpm = isGasoline ? 800f : 650f;
             engine.pitch = Mathf.Clamp(rpm / refRpm, 0.3f, 4.2f);
+        }
+
+        /// <summary>타이어 미끄러지는 소리. a = 세기 0..1.</summary>
+        public void Skid(float a, float v)
+        {
+            if (skid == null) return; skid.volume = Mathf.MoveTowards(skid.volume, a * 0.35f, Time.deltaTime * 3f); skid.pitch = Mathf.Lerp(0.85f, 1.1f, v / 28f);
+            if (skid.volume > 0.001f) { if (!skid.isPlaying) skid.Play(); } else if (skid.isPlaying) skid.Stop();
         }
 
         public void SetAlarm(bool lowAir, bool sirenOn)

@@ -262,17 +262,81 @@ def tc_main():
 
 
 def tc_annex():
-    """정문 옆 2층 흰 건물과 둥근 초록 지붕 탑. 30 × 26 m, 정면 -Y."""
-    clear(); L, D = 30.0, 26.0; F = -D / 2
-    box('b', 'tc_panel', (0, 0, 4.5), (L, D, 9.0))
-    for z in (1.8, 6.0):
-        for x in range(-12, 14, 4): box('w', 'tc_glass', (x, F - 0.02, z), (2.4, 0.1, 1.5)); box('w', 'tc_glass', (x, -F + 0.02, z), (2.4, 0.1, 1.5))
-    cyl('tower', 'tc_panel', (-L / 2 + 4, F + 4, 0), (-L / 2 + 4, F + 4, 11.5), 4.2, 4.2, 32)
-    cyl('band', 'tc_glass', (-L / 2 + 4, F + 4, 9.2), (-L / 2 + 4, F + 4, 10.8), 4.25, 4.25, 32, cap=False)
-    cyl('dome', 'roofgreen', (-L / 2 + 4, F + 4, 11.5), (-L / 2 + 4, F + 4, 13.2), 4.6, 2.2, 32)
-    box('par', 'tc_panel', (0, F + 0.1, 9.4), (L, 0.2, 0.8)); box('roof', 'roof', (0, 0, 9.03), (L - 0.2, D - 0.2, 0.06))
+    """출발 장소 옆 별관(위성사진 윤곽): 좁은 서쪽 동 + 초록 원뿔 지붕의 둥근 탑 + 통로 위를 건너는 동쪽 동. (e 동쪽, v 북쪽) → X = v - 17.5, Y = 7.45 - e."""
+    clear(); H = 7.8
+    def b(n, m, e0, e1, v0, v1, z0, z1): return box(n, m, ((v0 + v1) / 2 - 17.5, 7.45 - (e0 + e1) / 2, (z0 + z1) / 2), (v1 - v0, e1 - e0, z1 - z0))
+    b('wing', 'tc_panel', -4.6, 2.2, -0.8, 35.8, 0, H)
+    b('armL', 'tc_panel', 2.2, 4.9, 31, 35.8, 0, H); b('armR', 'tc_panel', 12.4, 19.5, 31, 35.8, 0, H); b('armT', 'tc_panel', 4.9, 12.4, 31, 35.8, 3.5, H)  # 가운데는 차가 지나는 통로
+    # 동쪽 벽(출발 장소 쪽): 1층 유리문 세 벌과 창, 2층 띠창
+    for v in (2.0, 5.2, 14.0, 17.2, 20.4): b('w1', 'tc_glass', 2.2, 2.26, v, v + 2.3, 1.0, 2.6); b('f1', 'frame', 2.2, 2.3, v + 1.1, v + 1.2, 1.0, 2.6)
+    b('door', 'tc_glass', 2.2, 2.28, 9.0, 12.4, 0.1, 2.7)
+    for v in (9.0, 10.1, 11.2, 12.3): b('dm', 'frame', 2.2, 2.34, v, v + 0.08, 0.1, 2.7)
+    b('dh', 'frame', 2.2, 2.34, 9.0, 12.4, 2.6, 2.72); b('eave', 'frame', 2.2, 3.3, 8.6, 12.8, 2.9, 3.05)
+    for v in (1.2, 4.6, 8.0, 11.4, 14.8, 18.2): b('w2', 'tc_glass', 2.2, 2.26, v, v + 2.6, 5.3, 6.8); b('f2', 'frame', 2.2, 2.3, v + 1.25, v + 1.35, 5.3, 6.8)
+    for v in range(1, 34, 4):
+        for z in (1.2, 5.2): b('w3', 'tc_glass', -4.66, -4.6, v, v + 2.2, z, z + 1.5)
+    for e in (-3.2, -0.6): b('w4', 'tc_glass', e, e + 1.8, -0.86, -0.8, 5.2, 6.7); b('w5', 'tc_glass', e, e + 1.8, -0.86, -0.8, 1.2, 2.7)
+    for e in (5.6, 8.0, 10.4, 13.4, 16.4): b('w6', 'tc_glass', e, e + 1.8, 30.94, 31.0, 5.2, 6.7); b('w7', 'tc_glass', e, e + 1.8, 35.8, 35.86, 5.2, 6.7)
+    for (e0, e1, v0, v1) in ((-4.6, 2.2, -0.8, -0.6), (-4.6, -4.4, -0.8, 35.8), (2.0, 2.2, -0.8, 31), (2.2, 19.5, 31, 31.2), (-4.6, 19.5, 35.6, 35.8), (19.3, 19.5, 31, 35.8)): b('par', 'tc_panel', e0, e1, v0, v1, H, H + 0.7)
+    b('roof', 'roof', -4.5, 2.1, -0.7, 35.7, H, H + 0.05); b('roof', 'roof', 2.1, 19.4, 31.1, 35.7, H, H + 0.05)
+    c = (28.4 - 17.5, 7.45 - 0.3); R = 4.2
+    cyl('tower', 'tc_panel', (*c, 0), (*c, 10.2), R, R, 40); cyl('band', 'tc_glass', (*c, 7.9), (*c, 9.7), R + 0.04, R + 0.04, 40, cap=False)
+    for z in (1.2, 4.6): cyl('band2', 'tc_glass', (*c, z), (*c, z + 1.6), R + 0.03, R + 0.03, 40, cap=False)
+    for k in range(20): q = 2 * math.pi * k / 20; cyl('mul', 'frame', (c[0] + math.cos(q) * (R + 0.05), c[1] + math.sin(q) * (R + 0.05), 1.2), (c[0] + math.cos(q) * (R + 0.05), c[1] + math.sin(q) * (R + 0.05), 9.7), 0.05, 0.05, 6)
+    cyl('eave', 'frame', (*c, 10.1), (*c, 10.3), R + 0.7, R + 0.7, 40); cyl('dome', 'roofgreen', (*c, 10.3), (*c, 12.6), R + 0.75, 0.6, 40); cyl('tip', 'roofgreen', (*c, 12.6), (*c, 13.0), 0.6, 0.1, 20)
     uv_all({'tc_panel': (4.0,)})
     merge_by_material(); export('tc_annex')
+
+
+def gh_station():
+    """기흥역 역사(로드뷰 2026-07, 위성사진): 길 쪽(서쪽, +X) 끝이 둥글게 말려 내려오는 은색 판, 북쪽(-Y)은 청록 유리벽, 기둥 위에 떠 있다. 길이 75, 깊이 42(남쪽 낮은 동 포함)."""
+    clear(); Y0, Y1 = -21.0, 6.0; Z0, Z1 = 4.0, 20.5; R = (Z1 - Z0) / 2; cx = 37.5 - R; cz = Z0 + R
+    prof = [(-37.5, Z1)] + [(x, Z1) for x in range(-34, 29, 3)]                                       # 지붕(동→서)
+    prof += [(cx + math.cos(math.radians(q)) * R, cz + math.sin(math.radians(q)) * R) for q in range(90, -91, -10)]
+    prof += [(x, Z0) for x in range(28, -31, -3)] + [(-31.0, Z0)]
+    bm = bmesh.new()
+    for i in range(len(prof)):                                                                        # 껍질(앞으로 0.9 m 튀어나온 테두리까지)
+        (xa, za), (xb, zb) = prof[i], prof[(i + 1) % len(prof)]
+        vs = [bm.verts.new(p) for p in ((xa, Y0, za), (xa, Y1, za), (xb, Y1, zb), (xb, Y0, zb))]; bm.faces.new(vs)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); obj_from_bm(bm, 'shell', 'steel')
+    def inset(p, t):  # 테두리 안쪽 윤곽
+        x, z = p; dx, dz = x - cx, z - cz
+        if x > cx: d = math.hypot(dx, dz); return (cx + dx * (d - t) / d, cz + dz * (d - t) / d)
+        return (max(x, -37.5 + t + (0 if z > cz else 6.5)), z - t if z > cz else z + t)
+    for y, fl in ((Y0, 1), (Y1, -1)):                                                                 # 양 옆 테두리 띠
+        bm = bmesh.new()
+        for i in range(len(prof)):
+            a, b = prof[i], prof[(i + 1) % len(prof)]; c, d = inset(b, 1.3), inset(a, 1.3)
+            for yy in (y, y + fl * 0.02): bm.faces.new([bm.verts.new((q[0], yy, q[1])) for q in ((a, b, c, d) if yy == y else (d, c, b, a))])
+            bm.faces.new([bm.verts.new(q) for q in ((d[0], y, d[1]), (c[0], y, c[1]), (c[0], y + fl * 0.9, c[1]), (d[0], y + fl * 0.9, d[1]))])
+            bm.faces.new([bm.verts.new(q) for q in ((d[0], y + fl * 0.9, d[1]), (c[0], y + fl * 0.9, c[1]), (c[0], y, c[1]), (d[0], y, d[1]))])
+        obj_from_bm(bm, 'rim', 'galv')
+    ins = [inset(p, 1.3) for p in prof]
+    for y, m, rev in ((Y0 + 0.85, 'g_4fa3a5', 0), (Y1 - 0.85, 'tc_panel', 1)):                         # 북쪽 유리벽, 남쪽 판벽
+        bm = bmesh.new(); vs = [bm.verts.new((x, y, z)) for x, z in ins]; f = bm.faces.new(vs); f.normal_update()
+        if (f.normal.y > 0) != bool(rev): f.normal_flip()
+        obj_from_bm(bm, 'side', m)
+    for z in (7.4, 10.6, 13.8, 17.0): hw = math.sqrt(max(0, (R - 1.3) ** 2 - (z - cz) ** 2)); x0 = -35.6 + (Z1 - z) * 0.35; box('fin', 'galv', ((x0 + cx + hw) / 2, Y0 + 0.75, z), (cx + hw - x0, 0.25, 0.16))
+    x = -32.0
+    while x < 36:
+        hh = R - 1.3 if x < cx else math.sqrt(max(0, (R - 1.3) ** 2 - (x - cx) ** 2))
+        if hh > 1: box('mul', 'frame', (x, Y0 + 0.78, cz), (0.08, 0.14, hh * 2))
+        x += 2.0
+    for i in range(1, len(prof) - 1, 2):                                                              # 판 이음매(가로)
+        x, z = prof[i]
+        if x < cx and z < cz: continue
+        o = cyl('seam', 'frame', (x, Y0, z), (x, Y1, z), 0.035, 0.035, 6)
+    for y in range(int(Y0) + 3, int(Y1), 3):                                                          # 판 이음매(세로)
+        pts = [(x, y, z) for x, z in prof[:42] if not (x < cx and z < cz)]; tube_path('seam2', 'frame', pts, 0.03, 5)
+    for yc in (-6.5, 3.0):                                                                            # 길 쪽 세로 창살 두 줄(지붕에서 앞면까지)
+        for q in range(84, -8, -4):
+            a = math.radians(q); box('vent', 'trim', (cx + math.cos(a) * (R + 0.03), yc, cz + math.sin(a) * (R + 0.03)), (0.10, 3.6, 0.42), rot=None)
+    for x in (-27, -13, 1, 15, 28):
+        for y in (-17, -7.5, 2): box('pier', 'w_conc_a9a8a2', (x, y, 1.5), (1.6, 2.4, 6.0))
+    box('deck', 'w_conc_a9a8a2', (0, -7.5, 3.7), (58, 22, 0.7))
+    box('south', 'tc_panel', (12.5, 13.5, 4.5), (30, 15, 11)); box('sroof', 'roof', (12.5, 13.5, 10.05), (29.6, 14.6, 0.1)); box('sglass', 'tc_glass', (27.53, 13.5, 4.0), (0.1, 11, 3.0))
+    uv_all({'tc_panel': (4.0,), 'w_conc_a9a8a2': (4.0,)})
+    merge_by_material(); export('gh_station')
 
 
 # ───────────────────────── Poly Haven 모델 줄이기 ─────────────────────────
@@ -293,7 +357,7 @@ def import_ph(name, ratio, rot_z=0.0):
     export(name)
 
 
-tc_main(); tc_annex()
+tc_main(); tc_annex(); gh_station()
 signal_head(); street_lamp(); ped_fence(); bollard(); bus_shelter()
 sign_post('sign_speed50', 'sign50')
 import_ph('utility_box_01', 1.0); import_ph('utility_box_02', 1.0)  # 길가 배전함(Poly Haven, CC0)

@@ -16,6 +16,7 @@
 #   pitch [색, 높이]  경사 지붕(주택)
 #   front [x, y]  정면이 보는 방향(없으면 경로 쪽 모든 긴 벽)
 #   chamfer m  모서리를 깎은 거리(팔각 탑)
+#   spire [색, 높이]  교회 첨탑
 #   canopy [dx, dy, 너비, 깊이, 높이, 지붕 색, 띠 색]  주유소 지붕(front 쪽을 깊이 방향으로)
 import bpy, bmesh, json, math, os, sys
 from mathutils import Vector
@@ -167,6 +168,9 @@ def build(b):
         try: f = bm.faces.new(vs); bmesh.ops.triangulate(bm, faces=[f])
         except ValueError: pass
     canopy(b, bid, cen, fronts)
+    if b.get('spire'):  # 교회 첨탑: [색, 높이]
+        sc, sh = b['spire']; bm = bm_of(bid, 'f_' + hexc(sc)); w = 1.1; base = [Vector((cen.x + i * w, cen.y + j * w, H)) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; top = Vector((cen.x, cen.y, H + sh))
+        for i in range(4): bm.faces.new([bm.verts.new(p) for p in (base[i], base[(i + 1) % 4], top)])
     import random; r = random.Random(b['id'])
     for it in rc[1:]:
         s = (2.2, 2.2, 1.8) if it == 'tank' else (3.5, 2.6, 2.4) if it == 'box' else (3.0, 4.0, 2.8)

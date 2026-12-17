@@ -457,7 +457,7 @@ print('막다른 차로', dead)
 
 turns = unary_union([LineString(l['p'][:, :2]).buffer(2.4 if l['turn'] != 'U' else 1.2) for l in LANES if l['junc']])
 side += [Polygon(p).buffer(0) for p in getattr(A, 'YARD', [])]
-side.append(LineString(A.LEGS['start'][0]).buffer(5.5))  # 시험장 안 출발 길은 주차장처럼 넓게 포장돼 있다
+side.append(LineString([(55, -87), (33, -78), (18, -72), (4, -67), (-12, -61)]).buffer(5.5)); side.append(LineString(A.LEGS['start'][0]).buffer(3.9))  # 정문 앞길과 정문 통로
 pave = unary_union([main, turns] + side)
 pave = pave.buffer(5.5).buffer(-5.501).buffer(0).buffer(-.4).buffer(.4)  # 모퉁이를 둥글게
 openT = band('J', T['wall0'], T['cover'][0], tb, tf).union(band('J', T['cover'][1], T['wall1'], tb, tf))  # 위가 트인 지하차도
@@ -499,6 +499,7 @@ KINDS = dict(alu=10, stone=11, glassblue=12, white=13, plaster=14, brick=15)
 for g, t, oid in bl:
     ov = getattr(A, 'REAL', {}).get(oid)
     if ov and 'shift' in ov: g = shapely.affinity.translate(g, *ov['shift'])
+    if ov and 'poly' in ov: g = shapely.geometry.polygon.orient(Polygon(ov['poly']), 1.0)  # 위성사진에서 다시 딴 윤곽
     d = g.distance(axis); k = t['building']; lv = num(t.get('building:levels')); h = num(t.get('height')); nm = t.get('name') or ''
     if ov:  # 로드뷰로 확인한 건물
         if 'spec' in ov:  # 로드뷰를 보고 적은 생김새로 Blender 가 따로 짓는 건물

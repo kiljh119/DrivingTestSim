@@ -172,8 +172,8 @@ namespace BusSim
             CourseRoute c; if (!Courses.TryGetValue(k, out c)) { k = "A"; c = Courses[k]; }
             CourseName = k; Route = c.P; RouteDz = c.Dz; RouteS = c.S; RouteTag = c.Tag; Finish = c.Finish; int rn = Route.Length;
             bool inside = k != "B"; // B코스는 A코스가 끝난 어정사거리에서 출발한다
-            Emergency = new RoadFree { Name = "자유 주행 (채점 없음)", Hint = (inside ? "시험장 정문에서 출발해 " : "어정사거리에서 출발해 ") + k + "코스를 따라 달립니다. 길 안내만 나오고 채점하지 않습니다.", Triggers = new[] { new Frame(new Vector2(1e5f, 1e5f), 0f) } };
-            RouteLength = RouteS[rn - 1]; Vector2 d = (Route[1] - Route[0]).normalized; StartPose = PoseAt(14f);
+            Emergency = new RoadFree { Name = "자유 주행 (채점 없음)", Hint = (inside ? "시험장 출발 장소에서 나와 " : "어정사거리에서 출발해 ") + k + "코스를 따라 달립니다. 길 안내만 나오고 채점하지 않습니다.", Triggers = new[] { new Frame(new Vector2(1e5f, 1e5f), 0f) } };
+            RouteLength = RouteS[rn - 1]; Vector2 d = (Route[1] - Route[0]).normalized; StartPose = PoseAt(inside ? 9f : 14f); // 시험장에서는 둥근 지붕 아래 본관 쪽 차로
             Vector2 c0 = Route[0]; Center = Geo.To3(c0 + d * 40f, Ground(c0)); Extent = 220f;
             Legs.Clear(); Tasks.Clear(); Legs.Add(new RouteLeg(new List<Vector2>(Route), 0)); Emergency.Spawn = StartPose; Tasks.Add(new RoadTask(k) { Spawn = StartPose });
         }

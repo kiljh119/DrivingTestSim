@@ -7,7 +7,7 @@ namespace BusSim
     public class RoadPlan
     {
         public struct Ev { public float S; public int Kind; } // 1 좌회전, 2 우회전, 3 유턴, 4 지하차도, 5 왼쪽 차로로, 6 오른쪽 차로로
-        public readonly List<Ev> Events = new List<Ev>();
+        public readonly List<Ev> Events = new List<Ev>(), Turns = new List<Ev>(); // Turns = 음성으로 안내하는 것(차로 변경 제외)
         public float FastA = -1f, FastB = -1f, End; // 지시속도 구간(별표 25: 400 m, 시속 40 km 이상으로 달릴 수 있는 도로)
         static readonly Dictionary<string, RoadPlan> done = new Dictionary<string, RoadPlan>();
         public static RoadPlan For(RoadCourse R) { RoadPlan p; if (!done.TryGetValue(R.CourseName, out p)) done[R.CourseName] = p = new RoadPlan(R); return p; }
@@ -43,7 +43,11 @@ namespace BusSim
                 if (cur != null && l != cur && (l.Id == cur.Left || l.Id == cur.Right)) Events.Add(new Ev { S = i * st, Kind = l.Id == cur.Left ? 5 : 6 });
                 cur = l;
             }
+            // 시험장 정문: 신호 없이 앞길로 꺾어 나가거나(좌회전) 꺾어 들어온다(우회전)
+            foreach (var e in new[] { new Vector2(0f, 60f), new Vector2(End - 60f, End) })
+                for (float s = e.x + 12f; s < e.y - 12f; s += 1f) if (Mathf.Abs(Bend(R, s)) > 40f && R.Find(At(R, s), Dir(R, s), 2.2f, false, out float gu, out float go) is Lane gl && !gl.Junction) { bool has = false; foreach (var x in Events) if (Mathf.Abs(x.S - s) < 20f) has = true; if (!has) Events.Add(new Ev { S = s, Kind = Bend(R, s) > 0f ? 1 : 2 }); break; }
             Events.Sort((x, y) => x.S.CompareTo(y.S));
+            foreach (var e in Events) if (e.Kind < 5) Turns.Add(e);
             // 지시속도 구간: 제한 50 이상인 길에서 400 m. 교차로와 회전이 가장 적은 곳을 고른다
             float best = 1e9f; int len = (int)(400f / st);
             for (int a = (int)(250f / st); a + len < n - 100; a += 10)
@@ -55,6 +59,8 @@ namespace BusSim
             }
             if (best > 500f) FastA = FastB = -1f;
         }
+        static Vector2 At(RoadCourse R, float s) { Vector2 p, d; R.RouteAt(s, out p, out d); return p; }
+        static Vector2 Dir(RoadCourse R, float s) { Vector2 p, d; R.RouteAt(s, out p, out d); return d; }
         static float Bend(RoadCourse R, float s) { Vector2 p, a, b; R.RouteAt(s - 12f, out p, out a); R.RouteAt(s + 12f, out p, out b); return Vector2.SignedAngle(a, b); }
     }
 
@@ -62,10 +68,11 @@ namespace BusSim
     public class RoadGuide
     {
         public float S, MaxS, Off, Side; /* 경로에서 옆으로 벗어난 거리(오른쪽 +) */ public RoadPlan Plan; public string Text = "";
-        int ri = 1, next, stage; float clock, lastSay; bool begun, fastA, fastB, arrive;
-        public void Reset() { S = MaxS = Off = Side = 0f; ri = 1; next = stage = 0; clock = 0f; lastSay = -9f; begun = fastA = fastB = arrive = false; Text = ""; }
+        int ri = 1, next, stage; float clock, lastSay; bool begun, fast;
+        public void Reset() { S = MaxS = Off = Side = 0f; ri = 1; next = stage = 0; clock = 0f; lastSay = -9f; begun = fast = false; Text = ""; }
 
-        static readonly string[] Soon = { "", "road_left", "road_right", "road_uturn", "road_tunnel", "road_lane_l", "road_lane_r" }, Now = { "", "road_left_now", "road_right_now", "road_uturn_now", "", "", "" };
+        static readonly int[] Ahead = { 500, 300, 150 };
+        static readonly string[] Soon = { "", "road_left", "road_right", "road_uturn", "road_tunnel", "", "" }, Now = { "", "road_left_now", "road_right_now", "road_uturn_now", "road_tunnel_now", "", "" }; // 실제 시험처럼 차로 변경은 안내하지 않는다
         static readonly string[] Words = { "", "좌회전", "우회전", "유턴", "지하차도 진입", "왼쪽 차로로 변경", "오른쪽 차로로 변경" };
         void Say(ExamManager m, string k, bool beep) { m.Say(k, false, beep); lastSay = clock; }
 
@@ -79,22 +86,22 @@ namespace BusSim
 
         public void Tick(ExamManager m, float dt)
         {
-            var R = (RoadCourse)m.C; clock += dt; Plan = RoadPlan.For(R); Track(R, m.Bus.BodyCenter); var ev = Plan.Events; float v = Mathf.Abs(m.Bus.Speed);
+            var R = (RoadCourse)m.C; clock += dt; Plan = RoadPlan.For(R); Track(R, m.Bus.BodyCenter); var ev = Plan.Turns; float v = Mathf.Abs(m.Bus.Speed);
             while (next < ev.Count && ev[next].S < S - 3f) { stage = RoadPlan.IsTurn(ev[next].Kind) ? -1 : 0; next++; }
             float d = next < ev.Count ? ev[next].S - S : 1e9f, rest = R.RouteLength - S; bool ending = MaxS > R.RouteLength * 0.5f;
             Text = rest < 130f && ending ? $"도착 지점까지 {Mathf.Max(0f, rest):0} m" : d < 400f ? $"{Mathf.Max(0f, Mathf.Round(d / 10f) * 10f):0} m 앞 {Words[ev[next].Kind]}" : "계속 직진";
-            if (!begun) { if (clock < 0.3f) return; begun = true; if (d > 180f) { Say(m, "road_straight", true); return; } }
-            if (stage == -1 && S > ev[next - 1].S + 35f) { stage = 0; if (d > 220f && rest > 200f) { Say(m, "road_straight", false); return; } }
-            if (next < ev.Count)
+            if (Plan.FastA > 0f && S > Plan.FastA - 40f && S < Plan.FastB) Text += " · 지시속도 구간 (40 km/h 이상)";
+            if (!begun) { if (clock < 0.3f) return; begun = true; Say(m, "road_start", true); if (d > 180f) Say(m, "road_straight", false); return; }
+            if (Plan.FastA > 0f && !fast && S > Plan.FastA - 40f && S < Plan.FastA + 60f) { fast = true; Say(m, "road_fast", false); }
+            if (stage == -1 && S > ev[next - 1].S + 35f) { stage = 0; if (d > 330f && rest > 200f) { Say(m, "road_straight", false); return; } if (d > 45f && d < 125f) { stage = 3; Say(m, Soon[ev[next].Kind], false); return; } }
+            if (next < ev.Count && stage >= 0)
             {
-                int k = ev[next].Kind; float lead = k == 4 ? 200f : k > 4 ? 110f : Mathf.Clamp(v * 11f, 100f, 170f);
-                if (stage <= 0 && d < lead && k > 4 && next > 0 && ev[next - 1].Kind == k && d > 12f && ev[next].S - ev[next - 1].S < 60f) { if (ev[next].S - ev[next - 1].S < 25f) stage = 1; d = lead; } // 연달아 두 번째 차로변경은 첫 번째를 지난 뒤에 안내한다
-                if (stage <= 0 && d < lead) { if (d > 22f || !RoadPlan.IsTurn(k)) { stage = 1; Say(m, Soon[k], true); } else { stage = 2; Say(m, Now[k], true); } }
-                else if (stage == 1 && Now[k] != "" && d < 40f && clock - lastSay > 4f) { stage = 2; Say(m, Now[k], false); }
+                // 500 · 300 · 150 m 앞에서 미리 알리고 바로 앞에서 한 번 더(용인 시험장 검정원 설명). 지하차도는 "잠시 후"(공단 영상)
+                int k = ev[next].Kind; float near = S < 60f ? 14f : 40f;
+                if (stage < 4 && d < near) { if (clock - lastSay > 3f || d < near * 0.5f) { stage = 4; Say(m, Now[k], d < near * 0.5f); } }
+                else if (k == 4) { if (stage < 3 && d < 200f) { stage = 3; Say(m, Soon[k], false); } }
+                else for (int q = 2; q >= 0; q--) if (stage <= q && d < Ahead[q] + 4f) { stage = q + 1; if (d > Ahead[q] - 45f) Say(m, Soon[k] + "_" + Ahead[q], false); break; }
             }
-            if (Plan.FastA > 0f && !fastA && S > Plan.FastA - 40f && S < Plan.FastA + 60f) { fastA = true; Say(m, "road_fast", true); }
-            if (fastA && !fastB && S > Plan.FastB) { fastB = true; Say(m, "road_fast_end", true); }
-            if (!arrive && rest < 120f && ending) { arrive = true; Say(m, "road_arrive", true); }
         }
     }
 
