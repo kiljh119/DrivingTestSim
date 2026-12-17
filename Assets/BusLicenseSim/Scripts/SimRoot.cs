@@ -51,6 +51,8 @@ namespace BusSim
         ReflectionProbe reflection;
         GameObject worldHolder;
         public RouteGuide Guide;
+        /// <summary>마지막으로 코스·면허를 바꾸는 데 걸린 시간(시험용 기록).</summary>
+        public static string LastSwitch = "";
 
         void Awake()
         {
@@ -108,13 +110,50 @@ namespace BusSim
             PlayerPrefs.SetInt("lastLicense", (int)License); PlayerPrefs.SetInt("lastRoad", RoadMode ? 1 : 0); PlayerPrefs.SetString("lastCourse", RoadCourseName); PlayerPrefs.Save();
         }
 
+        // 한 번 지어 두고 바꿔 쓰는 것: 도로주행 지도(용인, 모든 코스·면허 공통)와 면허별 장내 코스. 차만 매번 새로 만든다.
+        GameObject roadHolder; RoadCourse roadCourse; RoadAI roadAI;
+        readonly System.Collections.Generic.Dictionary<LicenseKind, GameObject> fieldHolders = new System.Collections.Generic.Dictionary<LicenseKind, GameObject>();
+        readonly System.Collections.Generic.Dictionary<LicenseKind, CourseData> fieldCourses = new System.Collections.Generic.Dictionary<LicenseKind, CourseData>();
+
         void BuildWorld(LicenseKind kind, bool firstInit)
         {
-            if (worldHolder != null) Destroy(worldHolder);
-            worldHolder = new GameObject("World_" + kind);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            if (worldHolder != null) Destroy(worldHolder); // 차와 길 안내만 들어 있다
+            worldHolder = new GameObject("Vehicle_" + kind + "_Holder");
             worldHolder.transform.SetParent(transform, false);
+            bool large = !LicenseSpec.IsRegular(kind); const bool merged = true; // 장내 코스(보통·대형)가 모두 도로주행 지도 속 시험장 안에 있다
 
-            Course = CourseBuilder.Build(worldHolder.transform, kind, RoadMode);
+            if (merged && roadHolder == null)
+            {
+                roadHolder = new GameObject("World_Road"); roadHolder.transform.SetParent(transform, false);
+                roadCourse = (RoadCourse)CourseBuilder.Build(roadHolder.transform, large ? LicenseKind.Class2Auto : kind, true);
+                roadAI = roadHolder.AddComponent<RoadAI>(); roadAI.R = roadCourse; var rt = roadHolder.transform; roadAI.Make = (c, k, l) => CourseBuilder.AICar(rt, c, k, l); roadAI.Player = () => Bus;
+            }
+            // 달리는 면허의 코스와, 옆에 보이는 다른 코스(보통이면 대형, 대형이면 보통 하나)를 함께 둔다
+            LicenseKind side = LicenseKind.Class1Large; if (large) { side = LicenseKind.Class2Auto; foreach (var k in fieldHolders.Keys) if (LicenseSpec.IsRegular(k)) side = k; }
+            foreach (var k in new[] { side, kind })
+            {
+                if (fieldCourses.ContainsKey(k)) continue;
+                var fh = new GameObject("World_Field_" + k); fh.transform.SetParent(transform, false);
+                CourseBuilder.Merged = merged; fieldCourses[k] = CourseBuilder.Build(fh.transform, k, false); CourseBuilder.Merged = false; fieldHolders[k] = fh;
+            }
+            CourseData field = fieldCourses[kind];
+            foreach (var kv in fieldHolders) kv.Value.SetActive(kv.Key == kind || kv.Key == side);
+            if (roadHolder != null) roadHolder.SetActive(merged);
+            if (large) RoadMode = false; // 1종 대형은 도로주행시험이 없다
+
+            // 자리 맞추기: 달리는 쪽 코스를 원점에, 다른 쪽을 실제 위치 관계대로 옮겨 둔다
+            System.Func<LicenseKind, Vector3> fpos = k => { Vector2 p = k == LicenseKind.Class1Large ? RoadCourse.LargeO : RoadCourse.FieldO; return new Vector3(p.x, roadCourse.FieldH, p.y); };
+            System.Func<LicenseKind, Quaternion> frot = k => Quaternion.Euler(0f, k == LicenseKind.Class1Large ? RoadCourse.LargeYaw : RoadCourse.FieldYaw, 0f);
+            var inv = RoadMode ? Quaternion.identity : Quaternion.Inverse(frot(kind)); var zero = RoadMode ? Vector3.zero : fpos(kind);
+            roadHolder.transform.localRotation = inv; roadHolder.transform.localPosition = inv * -zero;
+            foreach (var k in new[] { side, kind }) { var ft = fieldHolders[k].transform; ft.localRotation = inv * frot(k); ft.localPosition = inv * (fpos(k) - zero); }
+
+            if (RoadMode) { roadCourse.UseCourse(RoadCourseName); roadCourse.License = kind; roadCourse.Low = false; roadCourse.ResetSignals(); roadCourse.Movers.Clear(); }
+            Course = RoadMode ? (CourseData)roadCourse : field;
+            Course.ApplyWear();
+            if (roadAI != null) { roadAI.ClearCars(); roadAI.enabled = RoadMode; }
+            Traffic = RoadMode ? roadAI : null;
             Guide = RouteGuide.Create(worldHolder.transform, Course);
 
             var busGo = new GameObject("Vehicle_" + kind);
@@ -125,8 +164,6 @@ namespace BusSim
             Bus.Sfx = Sfx;
             Sfx.SetEngineType(Bus.Spec.GasolineEngine);
 
-            var road = Course as RoadCourse;
-            if (road != null) { road.Movers.Clear(); var ai = worldHolder.AddComponent<RoadAI>(); ai.R = road; var wt = worldHolder.transform; ai.Make = (c, k, l) => CourseBuilder.AICar(wt, c, k, l); ai.Player = () => Bus; Traffic = ai; } else Traffic = null;
 
             var visual = busGo.AddComponent<BusVisual>();
             visual.Build(Bus);
@@ -148,7 +185,7 @@ namespace BusSim
             {
                 Rig.AttachVehicle(Bus, Course);
             }
-            foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None)) CourseBuilder.CullDistances(c, RoadMode);
+            foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None)) CourseBuilder.CullDistances(c, merged); // 장내기능 때도 둘레 도로 지도가 보인다
             visual.SetMirrorTextures(Rig.LeftRT, Rig.RightRT); visual.SetRoomMirror(Rig.RoomRT);
             Terminal = visual.Terminal; if (Terminal != null) Terminal.Bind(this);
 
@@ -162,6 +199,7 @@ namespace BusSim
                 reflection.transform.position = Course.Center + Vector3.up * 6f;
                 reflection.RenderProbe();
             }
+            LastSwitch = $"{kind} road={RoadMode} {watch.ElapsedMilliseconds}ms";
         }
 
         void OnDestroy() { GamePad.OnConnection -= PadChanged; Haptics.Stop(true); PhoneDash.Stop(false); }

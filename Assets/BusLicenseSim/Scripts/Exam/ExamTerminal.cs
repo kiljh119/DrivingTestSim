@@ -202,10 +202,10 @@ namespace BusSim
         public void Refresh()
         {
             var e = r.Exam; var tasks = r.Course.Tasks; var em = r.Course.Emergency; bool wait = r.AwaitOrder && r.St == SimRoot.State.Driving;
-            Set(tMode, r.ExamMode ? "기 능 시 험" : "기 능 연 습");
-            Set(tScore, Mathf.Max(0, e.Score).ToString()); tScore.color = e.Score >= e.PassScore ? C(0x123E86) : C(0xB3261E);
-            Set(tTime, Clock(e.TimeUsed)); Set(tLost, (100 - Mathf.Max(0, e.Score)).ToString());
-            var cur = e.Current; bool emg = em.Active && e.Running;
+            bool road = r.Road != null; Set(tMode, road ? (r.ExamMode ? "도 로 시 험" : "도 로 연 습") : r.ExamMode ? "기 능 시 험" : "기 능 연 습");
+            Set(tScore, e.HideScore ? "--" : Mathf.Max(0, e.Score).ToString()); tScore.color = e.Score >= e.PassScore ? C(0x123E86) : C(0xB3261E);
+            Set(tTime, Clock(e.TimeUsed)); Set(tLost, e.HideScore ? "--" : (100 - Mathf.Max(0, e.Score)).ToString());
+            var cur = e.Current; bool emg = em.Active && e.Running && !road;
             Set(tTask, Clock(cur != null && cur.Active ? cur.Elapsed : 0f)); Set(tStep, Mathf.Min(e.CurIndex + 1, tasks.Count) + " / " + tasks.Count);
             for (int i = 0; i < tiles.Count; i++) tiles[i].sharedMaterial = tasks[i].Done ? mGreen : i == e.CurIndex && !wait ? mOrange : mBlue;
             int k = Mathf.Clamp(e.CurIndex, 0, tasks.Count - 1);
@@ -219,11 +219,11 @@ namespace BusSim
             foreach (var d in devs) d.R.sharedMaterial = d.On() ? mOn : d.Warn ? mRed : mOff;
             for (int i = 0; i < logs.Length; i++)
             {
-                int j = e.Log.Count - 1 - i; string s = "";
+                int j = e.HideScore ? -1 : e.Log.Count - 1 - i; string s = "";
                 if (j >= 0) { var l = e.Log[j]; s = l.Points < 0 ? Cut(l.Text, 20) : "-" + l.Points + "  " + Cut(l.Text, 17); }
                 Set(logs[i], s);
             }
-            string msg = emg ? "돌발! 급정지 후 비상점멸등" : wait ? "출발 대기 중 — 안전띠를 매고 출발지시를 기다리세요"
+            string msg = road && e.Running && !wait && e.FlashTimer <= 0f ? Cut(em.Active ? em.Status(e) : cur != null && cur.Active ? cur.Status(e) : "", 40) : emg ? "돌발! 급정지 후 비상점멸등" : wait ? "출발 대기 중 — 안전띠를 매고 출발지시를 기다리세요"
                 : e.Finished ? (e.Passed ? "시험이 끝났습니다. 수고하셨습니다" : Cut(e.FailReason, 34)) : e.FlashTimer > 0f ? Cut(e.FlashText.Replace("▶ ", ""), 36) : cur == null ? "코스 종료" : cur.Active ? cur.Name + " 진행 중" : "다음 과제: " + cur.Name;
             Set(tBottom, msg);
             bool show = e.Finished && r.ExamMode; resultBg.gameObject.SetActive(show); tResult.gameObject.SetActive(show);

@@ -123,6 +123,43 @@ namespace BusSim
         /// <summary>코스 가까이 지나는 고속도로·연결로(보이기만 한다).</summary>
         public struct SceneRoad { public Vector2[] P; public float W; public int Lanes; public bool Barrier; }
         public SceneRoad[] Scenery = new SceneRoad[0];
+
+        // ── 장내기능 코스(1·2종 보통)를 시험장 안 실제 자리에 둔다: 위성사진에 코스 윤곽을 겹쳐 맞춘 값 ──
+        public static readonly Vector2 FieldO = new Vector2(-8.6f, -9.0f); public const float FieldYaw = 17.5f;
+        /// <summary>1종 대형 코스 자리(본관 서쪽). 위성사진의 굴절·S자·방향전환·교차로에 겹쳐 맞췄다.</summary>
+        public static readonly Vector2 LargeO = new Vector2(-109.5f, -66.2f); public const float LargeYaw = 18f;
+        static Vector2 FEx { get { float a = FieldYaw * Mathf.Deg2Rad; return new Vector2(Mathf.Cos(a), -Mathf.Sin(a)); } }
+        static Vector2 FEy { get { float a = FieldYaw * Mathf.Deg2Rad; return new Vector2(Mathf.Sin(a), Mathf.Cos(a)); } }
+        public static Vector2 FieldToMap(Vector2 l) { return FieldO + FEx * l.x + FEy * l.y; }
+        public static Vector2 MapToField(Vector2 m) { Vector2 d = m - FieldO; return new Vector2(Vector2.Dot(d, FEx), Vector2.Dot(d, FEy)); }
+        /// <summary>장내기능 코스 부지(관제탑·옹벽 포함) 안인지.</summary>
+        public static bool InField(Vector2 m, float pad = 0f) { return FieldDist(m) < pad + 0.001f; }
+        /// <summary>장내 코스 부지(보통 하나, 대형은 ㄴ자라 둘)까지의 거리. 안이면 0.</summary>
+        public static float FieldDist(Vector2 m)
+        {
+            float a = LargeYaw * Mathf.Deg2Rad; Vector2 d = m - LargeO, g = new Vector2(Vector2.Dot(d, new Vector2(Mathf.Cos(a), -Mathf.Sin(a))), Vector2.Dot(d, new Vector2(Mathf.Sin(a), Mathf.Cos(a))));
+            return Mathf.Min(Box(MapToField(m), -4f, 57f, -11f, 104f), Mathf.Min(Box(g, -3.5f, 87f, -8.5f, 87f), Box(g, 80f, 97f, 46.5f, 87f)));
+        }
+        static float Box(Vector2 l, float x0, float x1, float y0, float y1) { float dx = Mathf.Max(x0 - l.x, 0f, l.x - x1), dy = Mathf.Max(y0 - l.y, 0f, l.y - y1); return Mathf.Sqrt(dx * dx + dy * dy); }
+        public static Vector2 LargeToMap(Vector2 l) { float a = LargeYaw * Mathf.Deg2Rad; return LargeO + new Vector2(Mathf.Cos(a), -Mathf.Sin(a)) * l.x + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * l.y; }
+        /// <summary>장내기능 코스 바닥 높이(지도 높이 기준).</summary>
+        public float FieldH = float.NaN;
+        public string Relief = "";
+        public void PrepareField()
+        {
+            if (!float.IsNaN(FieldH)) return;
+            float sum = 0f; int n = 0; for (float x = -4f; x <= 57f; x += 4f) for (float y = -11f; y <= 104f; y += 4f) { sum += Ground(FieldToMap(new Vector2(x, y))); n++; }
+            float s2 = 0f; int n2 = 0; for (float x = 0f; x <= 84f; x += 4f) for (float y = 0f; y <= 76f; y += 4f) { s2 += Ground(LargeToMap(new Vector2(x, y))); n2++; } Relief = $"field heights: regular {sum / n:0.00} large {s2 / n2:0.00}";
+            FieldH = (sum + s2) / (n + n2); short low = (short)Mathf.RoundToInt((FieldH - 0.3f) * 100f);
+            for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++)
+            {
+                Vector2 q = new Vector2(gx + i * step, gy + j * step); if (q.x < -160f || q.x > 100f || q.y < -140f || q.y > 130f) continue; float d = FieldDist(q);
+                if (d < 12f) { int k = j * nx + i; hm[k] = (short)Mathf.RoundToInt(Mathf.Lerp(low, hm[k], Mathf.SmoothStep(0f, 1f, d / 12f))); }
+            }
+            var tr = new List<Vector4>(); foreach (var t in Trees) if (!InField(new Vector2(t.x, t.y), 2f)) tr.Add(t); Trees = tr.ToArray();
+            var lp = new List<Vector3>(); foreach (var t in Lamps) if (!InField(new Vector2(t.x, t.y), 1f)) lp.Add(t); Lamps = lp.ToArray();
+            var bs = new List<Building>(); foreach (var b in Buildings) { Vector2 c = Vector2.zero; foreach (var p in b.P) c += p; if (b.P.Length == 0 || !InField(c / b.P.Length, 1f)) bs.Add(b); } Buildings = bs.ToArray();
+        }
         /// <summary>코스 위를 지나는 다리(고속도로·고가차로·육교).</summary>
         public Bridge[] Bridges = new Bridge[0];
         public class CourseRoute { public Vector2[] P; public float[] Dz, S; public int[] Tag; public Vector2 Finish; }
@@ -135,7 +172,7 @@ namespace BusSim
             CourseRoute c; if (!Courses.TryGetValue(k, out c)) { k = "A"; c = Courses[k]; }
             CourseName = k; Route = c.P; RouteDz = c.Dz; RouteS = c.S; RouteTag = c.Tag; Finish = c.Finish; int rn = Route.Length;
             bool inside = k != "B"; // B코스는 A코스가 끝난 어정사거리에서 출발한다
-            Emergency = new EmergencyTask { Name = "자유 주행 (채점 없음)", Hint = (inside ? "시험장 정문에서 출발해 " : "어정사거리에서 출발해 ") + k + "코스를 따라 달립니다. 채점하지 않습니다.", Triggers = new[] { new Frame(new Vector2(1e5f, 1e5f), 0f) } };
+            Emergency = new RoadFree { Name = "자유 주행 (채점 없음)", Hint = (inside ? "시험장 정문에서 출발해 " : "어정사거리에서 출발해 ") + k + "코스를 따라 달립니다. 길 안내만 나오고 채점하지 않습니다.", Triggers = new[] { new Frame(new Vector2(1e5f, 1e5f), 0f) } };
             RouteLength = RouteS[rn - 1]; Vector2 d = (Route[1] - Route[0]).normalized; StartPose = PoseAt(14f);
             Vector2 c0 = Route[0]; Center = Geo.To3(c0 + d * 40f, Ground(c0)); Extent = 220f;
             Legs.Clear(); Tasks.Clear(); Legs.Add(new RouteLeg(new List<Vector2>(Route), 0)); Emergency.Spawn = StartPose; Tasks.Add(new RoadTask(k) { Spawn = StartPose });
@@ -290,7 +327,7 @@ namespace BusSim
             foreach (var b in Buildings) for (int i = 0; i < b.P.Length; i++) Put(b.P[i], b.P[(i + 1) % b.P.Length], 0.1f, "건물", 0);
         }
         /// <summary>움직이는 다른 차(RoadAI 가 매 프레임 채운다).</summary>
-        public struct Mover { public Vector2 C, F; public bool Low; public float Half; }
+        public struct Mover { public Vector2 C, F; public bool Low; public float Half, V; }
         public readonly List<Mover> Movers = new List<Mover>();
         public override bool ResolveStructureCollision(Vector2 c, Vector2 rt, Vector2 f, float hx, float hz, out Vector2 total, out string hit)
         {

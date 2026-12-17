@@ -433,11 +433,10 @@ namespace BusSim
                 Vector2 p = poly[i], q = poly[(i + 1) % poly.Count]; float len = (q - p).magnitude;
                 for (float s = 0; s < len; s += 0.4f) stamp(e, Vector2.Lerp(p, q, s / len), 0.75f, 1f);
             }
-            if (wearTex != null) Object.Destroy(wearTex);
             wearTex = new Texture2D(n, n, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
             var px = new Color[n * n]; for (int i = 0; i < px.Length; i++) px[i] = new Color(a[i], e[i], 0, 1);
             wearTex.SetPixels(px); wearTex.Apply(true);
-            Shader.SetGlobalTexture("_BusWear", wearTex); Shader.SetGlobalVector("_BusWearRect", new Vector4(r.xMin, r.yMin, 1f / r.width, 1f / r.height));
+            C.WearTex = wearTex; C.WearRect = new Vector4(r.xMin, r.yMin, 1f / r.width, 1f / r.height); C.ApplyWear(); // 코스마다 따로 둔다(장내 코스와 도로 지도를 한 번만 짓고 바꿔 쓰므로)
         }
 
         static Material grateMat, holeMat, bladeMat;

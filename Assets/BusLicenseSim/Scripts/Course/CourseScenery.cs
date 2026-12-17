@@ -45,7 +45,7 @@ namespace BusSim
             deck = new MeshKit.Batch(MeshTools.Surface("asphalt"));
             var land = new MeshKit.Batch(MeshTools.Surface("grass"));
             const float big = 900f;
-            for (int i = 0; i < 12; i++) for (int j = 0; j < 12; j++)
+            if (!Merged) for (int i = 0; i < 12; i++) for (int j = 0; j < 12; j++)
             {
                 float s = big * 2f / 12f, x = SiteW * 0.5f - big + i * s, y = SiteH * 0.5f - big + j * s;
                 MeshKit.AddRect(land, new Frame(V(x, y), N), 0, s, 0, s, Flat, -0.08f);
@@ -57,7 +57,7 @@ namespace BusSim
         {
             foreach (var b in stone) b.Build("StoneWall", root);
             deck.Build("Deck", root);
-            Hills();
+            if (!Merged) Hills(); // 도로주행 지도 안에 둘 때는 둘레 산·숲·도시를 지도가 맡는다
         }
 
         /// <summary>용인 시험장을 둘러싼 돌 옹벽. 높이는 h0 에서 h1 로 바뀐다.</summary>
@@ -190,10 +190,11 @@ namespace BusSim
         void YonginLarge()
         {
             Land(); Greens();
-            Deck(48f, 77.3f, 52f, 28f, -0.03f); Deck(85.2f, 36f, 31f, 42f, -0.04f); Deck(40f, 103f, 66f, 22f, -0.045f);
+            if (Merged) { Deck(48f, 75.4f, 47f, 11.6f, -0.03f); Deck(85.2f, 36f, 2f, 12f, -0.04f); }
+            else { Deck(48f, 77.3f, 52f, 28f, -0.03f); Deck(85.2f, 36f, 31f, 42f, -0.04f); Deck(40f, 103f, 66f, 22f, -0.045f); }
             StoneWall(V(9f, 77.6f), V(48.5f, 77.4f), 1.9f, 1.5f); Rail(V(49.5f, 77.2f), V(95f, 77.2f));
-            Canopy(49f, 97f, 78.2f, 86f, 3.9f, new Color(0.78f, 0.86f, 0.90f)); ParkedRow(52f, 95f, 82f, 0f);
-            Building(new Vector3(107f, 0, 66f), new Vector3(16f, 13f, 44f), 4, null); Building(new Vector3(72f, 0, 112f), new Vector3(56f, 14f, 14f), 4, "용인운전면허시험장");
+            Canopy(49f, Merged ? 93f : 97f, 78.2f, 86f, 3.9f, new Color(0.78f, 0.86f, 0.90f)); ParkedRow(52f, Merged ? 91f : 95f, 82f, 0f);
+            if (!Merged) Building(new Vector3(107f, 0, 66f), new Vector3(16f, 13f, 44f), 4, null); if (!Merged) Building(new Vector3(72f, 0, 112f), new Vector3(56f, 14f, 14f), 4, "용인운전면허시험장");
             StoneWall(V(9f, 77.6f), V(5.2f, 61.6f), 1.6f, 1.4f); StoneWall(V(5.2f, 61.6f), V(4.2f, 52.6f), 1.4f, 1.0f); StoneWall(V(4.2f, 52.6f), V(4.6f, 46f), 1.0f, 0.8f);
             Tires(V(10.2f, 76.8f), V(6.4f, 61.4f));
             // 막아 둔 샛길과 남쪽 길의 주황·흰 방호벽
@@ -203,8 +204,8 @@ namespace BusSim
             GreenFence(V(87.3f, -3f), V(87.3f, 34f), 0f, 1.9f, true);
             foreach (var q in new[] { V(26.5f, 60f), V(27.5f, 56f), V(46f, 55f), V(47f, 46.5f), V(80f, 62f), V(55f, 64.6f), V(72.5f, 8.5f), V(33f, 29f), V(45f, 26f), V(22f, 12f) }) Shrub(q, 1.1f);
             for (float x = 33f; x < 45f; x += 1.6f) Shrub(V(x, 29.6f), 0.55f);
-            Grove(70, -42f, -4f, -35f, 85f, 1.0f, 1.9f); Grove(22, -9f, 3f, 43f, 84f, 0.9f, 1.4f); Grove(75, -10f, 92f, -45f, -9.5f, 1.0f, 1.9f); Grove(20, 90f, 112f, -30f, 34f, 0.9f, 1.5f); Grove(14, 14f, 46f, 80f, 92f, 0.8f, 1.2f);
-            Grove(60, -70f, 30f, 92f, 150f, 1.0f, 1.8f); Block(58f, 168f, new Vector3(26f, 14f, 16f), 4, "brick"); Block(96f, 176f, new Vector3(32f, 21f, 18f), 6, "mid"); City(136f, 0f, 78f);
+            if (!Merged) { Grove(70, -42f, -4f, -35f, 85f, 1.0f, 1.9f); Grove(22, -9f, 3f, 43f, 84f, 0.9f, 1.4f); Grove(75, -10f, 92f, -45f, -9.5f, 1.0f, 1.9f); Grove(20, 90f, 112f, -30f, 34f, 0.9f, 1.5f); Grove(14, 14f, 46f, 80f, 92f, 0.8f, 1.2f);
+            Grove(60, -70f, 30f, 92f, 150f, 1.0f, 1.8f); Block(58f, 168f, new Vector3(26f, 14f, 16f), 4, "brick"); Block(96f, 176f, new Vector3(32f, 21f, 18f), 6, "mid"); City(136f, 0f, 78f); }
             EndLand();
         }
 
@@ -219,7 +220,7 @@ namespace BusSim
             Deck(-6f, 101.8f, 80f, 24f, 2.3f); ParkedRow(3f, 33f, 108f, 2.35f); ParkedRow(40f, 52f, 108f, 2.35f); ParkedRow(4f, 60f, 118f, 2.35f);
             GreenFence(V(0f, 101.9f), V(52.8f, 101.9f), 2.7f, 1.6f, false); GreenFence(V(53.1f, 101f), V(53.1f, 24f), 2.2f, 1.5f, false);
             GreenFence(V(-0.2f, 9f), V(-0.2f, 93f), 0f, 2.1f, true); Tires(V(0.1f, 94.5f), V(1.6f, 99.2f), V(6f, 101f));
-            Building(new Vector3(82f, 0, 62f), new Vector3(26f, 14.5f, 70f), 4, null);
+            if (!Merged) Building(new Vector3(82f, 0, 62f), new Vector3(26f, 14.5f, 70f), 4, null);
             // 관제탑(흰 건물과 유리 전망층), 파란 통로, 주황·검정 방호벽
             C.AddBoxWalls(V(26f, -6.5f), 9f, 7f, "관제탑");
             var wall = MeshKit.Lit(new Color(0.86f, 0.87f, 0.87f), 0.2f); var glass = MeshKit.Lit(new Color(0.06f, 0.11f, 0.2f), 0.92f); var blue = MeshKit.Lit(new Color(0.10f, 0.20f, 0.42f), 0.5f);
@@ -233,8 +234,8 @@ namespace BusSim
             for (float y = 24f; y < 66f; y += 3f) { MeshKit.Prim(PrimitiveType.Cylinder, root, new Vector3(5f, 0.36f, y), new Vector3(0.08f, 0.36f, 0.08f), om); foreach (float z in new[] { 0.45f, 0.6f }) MeshKit.Prim(PrimitiveType.Cylinder, root, new Vector3(5f, z, y), new Vector3(0.085f, 0.03f, 0.085f), wm); }
             for (float y = 13f; y < 74f; y += 4.5f) Shrub(V(40.4f + (float)rnd.NextDouble(), y), 0.6f + (float)rnd.NextDouble() * 0.5f);
             foreach (var q in new[] { V(12f, 73.5f), V(16.5f, 73f), V(25.5f, 68.5f), V(12f, 15f), V(23.5f, 15.5f), V(11.5f, 52f), V(25.6f, 52f), V(11.5f, 35f), V(25.6f, 35f) }) Shrub(q, 0.9f);
-            Grove(26, -34f, -4f, -10f, 98f, 0.9f, 1.4f); Grove(18, 56f, 66f, -4f, 48f, 0.8f, 1.2f); Grove(34, -30f, 70f, -50f, -16f, 0.9f, 1.5f); Grove(34, -30f, 90f, 132f, 170f, 1.0f, 1.7f);
-            Grove(60, -95f, -34f, -40f, 140f, 1.0f, 1.8f); City(117f, 0f, 100f);
+            if (!Merged) { Grove(26, -34f, -4f, -10f, 98f, 0.9f, 1.4f); Grove(18, 56f, 66f, -4f, 48f, 0.8f, 1.2f); Grove(34, -30f, 70f, -50f, -16f, 0.9f, 1.5f); Grove(34, -30f, 90f, 132f, 170f, 1.0f, 1.7f);
+            Grove(60, -95f, -34f, -40f, 140f, 1.0f, 1.8f); City(117f, 0f, 100f); }
             EndLand();
         }
 

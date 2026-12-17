@@ -26,6 +26,8 @@ namespace BusSim
         readonly System.Random rnd = new System.Random(11);
 
         static Vector2 V(float x, float y) { return new Vector2(x, y); }
+        /// <summary>장내 코스를 도로주행 지도 안에 놓을 때(1·2종 보통): 둘레 땅·산·숲·도시는 짓지 않는다.</summary>
+        public static bool Merged;
         public static CourseData Build(Transform parent, LicenseKind license = LicenseKind.Class1Large, bool road = false)
         {
             var b = new CourseBuilder();

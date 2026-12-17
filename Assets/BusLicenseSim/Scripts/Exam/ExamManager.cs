@@ -82,7 +82,7 @@ namespace BusSim
             if (boundBus != Bus)
             {
                 boundBus = Bus;
-                Bus.OnStall += () => { if (Running) { if (C is RoadCourse) Penalize(7, "기기조작 미숙으로 엔진 정지"); else Penalize(5, "시동 꺼짐 (엔진 정지)"); } };
+                Bus.OnStall += () => { if (Running) { if (C is RoadCourse) { Penalize(7, "기기조작 미숙으로 엔진 정지"); Unable(); } else Penalize(5, "시동 꺼짐 (엔진 정지)"); } };
                 Bus.OnOverRev += () => { if (Running) { if (C is RoadCourse) Penalize(7, "급조작·급출발 (엔진 지나친 공회전)"); else Penalize(5, "엔진 4,000RPM 이상 회전"); } };
                 Bus.OnCurbContact += () =>
                 {
@@ -104,6 +104,11 @@ namespace BusSim
         }
 
         public void Stop() { Running = false; }
+        /// <summary>도로주행시험 중에는 점수를 보여 주지 않는다(별표 26 비고 마).</summary>
+        public bool HideScore { get { return C is RoadCourse && (ExamMode && Running || C.Emergency.Active); } }
+        /// <summary>도로주행 지도의 자유 주행: 길 안내만 하고 채점하지 않는다.</summary>
+        bool RoadFree { get { return C is RoadCourse && C.Emergency.Active; } }
+        void Unable() { var t = C.Tasks.Count > 0 ? C.Tasks[0] as RoadTask : null; if (t != null && t.Active && Running) t.Unable(this); }
         public void Say(string key, bool now = false, bool beep = false) { if (Sfx != null) Sfx.Say(key, now, beep); }
 
         public void Flash(string s)
@@ -114,9 +119,15 @@ namespace BusSim
 
         public void Penalize(int pts, string reason, string voice = null)
         {
-            if (!Running) return;
+            if (!Running || RoadFree) return;
             Score -= pts;
             Log.Add(new LogEntry { Time = TotalTime, Points = pts, Text = reason });
+            if (C is RoadCourse) // 별표 26 비고 마: 시험 중에는 감점을 알리지 않고 끝난 뒤 채점표로 알려 준다. 연습에서는 글로만 보여 준다(길 안내 음성과 겹치지 않게)
+            {
+                if (!ExamMode) { Flash("-" + pts + "점  " + reason); if (Sfx != null) Sfx.Ding(); }
+                else if (Score < PassScore) { Fail("점수 미달 (" + PassScore + "점 미만)"); Say("fail", true); }
+                return;
+            }
             Flash("-" + pts + "점  " + reason);
             if (Sfx != null && voice != "line") Sfx.Ding();
             Say(voice == null || voice == "line" ? "minus" + pts : voice);
@@ -125,11 +136,11 @@ namespace BusSim
 
         public void Disqualify(string reason)
         {
-            if (!Running) return;
+            if (!Running || RoadFree) return;
             Log.Add(new LogEntry { Time = TotalTime, Points = -1, Text = "[실격] " + reason });
             if (Sfx != null) Sfx.Ding();
             if (ExamMode) { Fail("실격: " + reason); Say("dqend", true); }
-            else { Say("dq", true); Flash("[실격 사유] " + reason + " (연습 모드라 계속 진행)"); }
+            else { if (!(C is RoadCourse)) Say("dq", true); Flash("[실격 사유] " + reason + " (연습 모드라 계속 진행)"); }
         }
 
         void Fail(string r)

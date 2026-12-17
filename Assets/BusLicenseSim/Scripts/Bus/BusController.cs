@@ -658,7 +658,11 @@ namespace BusSim
                 float ax = (vt - Speed) / h; Speed = vt;
 
                 // 조향: 느릴 때는 바퀴가 미끄러지지 않는 기하 모델(장내 코스 그대로), 빠를수록 타이어 옆 미끄럼(접지 한계)이 있는 2바퀴 모델
-                float delta = WheelAngleDeg * Mathf.Deg2Rad, L = s.Wheelbase, bR = L * 0.5f, aF = L - bR;
+                float delta = WheelAngleDeg * Mathf.Deg2Rad, L = s.Wheelbase, bR = L * (s.Style == VehicleStyle.Bus ? 0.48f : 0.58f), aF = L - bR; // 무게중심: 승용·트럭은 앞쪽(앞 엔진), 버스는 가운데
+                { // 빠를수록 바퀴가 덜 꺾인다(대부분의 운전 게임과 속도 감응 조향): 한계 옆 가속도의 1.15배를 넘게 꺾이지 않게
+                    float mu0 = s.Style == VehicleStyle.Bus ? 0.72f : s.Style == VehicleStyle.Truck ? 0.78f : 0.9f;
+                    if (Speed > 8f) { float dMax = Mathf.Atan(L * mu0 * 9.81f * 1.15f / (Speed * Speed)); delta = Mathf.Clamp(delta, -dMax, dMax); }
+                }
                 float rk = Speed * Mathf.Tan(delta) / L, wDyn = Mathf.Clamp01((Speed - 7f) / 5f); // 시속 25km 아래(유턴·기능시험장)에서는 바퀴가 미끄러지지 않는다
                 if (wDyn > 0f)
                 {
@@ -667,9 +671,12 @@ namespace BusSim
                     float lim = Mathf.Sqrt(Mathf.Max(0.05f, 1f - Mathf.Pow(ax / (mu * 9.81f), 2f))); // 세게 밟거나 가속하면 옆으로 버틸 힘이 준다(마찰원)
                     float alF = Mathf.Atan2(LatVel + aF * YawRate, Speed) - delta, alR = Mathf.Atan2(LatVel - bR * YawRate, Speed);
                     float capF = mu * fzF * lim, capR = mu * fzR * lim;
-                    float fyF = -capF * Tanh(14f * fzF * alF / capF), fyR = -capR * Tanh(14f * fzR * alR / capR);
+                    float fyF = -capF * Tanh(14f * fzF * alF / capF), fyR = -capR * Tanh(19f * fzR * alR / capR) ; // 뒷바퀴가 더 단단히 버틴다: 미끄러지면 뒤가 돌지 않고 앞이 바깥으로 밀린다(언더스티어)
                     float vyD = LatVel + ((fyF * Mathf.Cos(delta) + fyR) / s.Mass - Speed * YawRate) * h;
                     float rD = YawRate + (aF * fyF * Mathf.Cos(delta) - bR * fyR) / iz * h;
+                    // 차체 자세 제어(ESC): 옆으로 미끄러지는 각을 3.5° 안으로, 회전 속도를 접지 한계 안으로 잡는다
+                    float vyK = bR * rD, betaMax = Speed * Mathf.Tan(3.5f * Mathf.Deg2Rad); vyD = vyK + Mathf.Clamp(vyD - vyK, -betaMax, betaMax);
+                    float rMax = mu * 9.81f * 1.05f / Mathf.Max(1f, Speed); rD = Mathf.Clamp(rD, -rMax, rMax);
                     LatVel = Mathf.Lerp(bR * rk, vyD, wDyn); YawRate = Mathf.Lerp(rk, rD, wDyn);
                     SlipAngle = Mathf.Max(Mathf.Abs(alF), Mathf.Abs(alR)) * wDyn; LatAccel = (fyF * Mathf.Cos(delta) + fyR) / s.Mass * wDyn;
                 }

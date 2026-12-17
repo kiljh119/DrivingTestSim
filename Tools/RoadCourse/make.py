@@ -456,6 +456,7 @@ dead = [(l['road'], *map(int, l['p'][-1]), ARW.get(i)) for i, l in enumerate(LAN
 print('막다른 차로', dead)
 
 turns = unary_union([LineString(l['p'][:, :2]).buffer(2.4 if l['turn'] != 'U' else 1.2) for l in LANES if l['junc']])
+side += [Polygon(p).buffer(0) for p in getattr(A, 'YARD', [])]
 side.append(LineString(A.LEGS['start'][0]).buffer(5.5))  # 시험장 안 출발 길은 주차장처럼 넓게 포장돼 있다
 pave = unary_union([main, turns] + side)
 pave = pave.buffer(5.5).buffer(-5.501).buffer(0).buffer(-.4).buffer(.4)  # 모퉁이를 둥글게
@@ -645,7 +646,7 @@ for r, a, b, F, B, med in A.BLOCKS + [('J', 830, 1505, T['SF'], T['SB'], [])]:
 woods = unary_union([g for g in green if g.is_valid and g.distance(axis) < 300]); shapely.prepare(woods)
 keepout = unary_union([pave.buffer(4.6), openT.buffer(1.5), unary_union([l.buffer(6) for l, t in rails]).intersection(axis.buffer(400))]); shapely.prepare(keepout)
 x0, y0, x1, y1 = axis.buffer(170).bounds
-cand = np.array([(x + rng.uniform(-2.6, 2.6), y + rng.uniform(-2.6, 2.6)) for x in np.arange(x0, x1, 6.2) for y in np.arange(y0, y1, 6.2)]); pd = tree_axis.query(cand)[0]; cand, pd = cand[pd < 150], pd[pd < 150]; pt = shapely.points(cand)
+cand = np.array([(x + rng.uniform(-2.6, 2.6), y + rng.uniform(-2.6, 2.6)) for x in np.arange(x0, x1, 6.2) for y in np.arange(y0, y1, 6.2)]); pd = tree_axis.query(cand)[0]; wb = getattr(A, 'WOODBOX', (0, 0, 0, 0)); inw = (cand[:, 0] > wb[0]) & (cand[:, 1] > wb[1]) & (cand[:, 0] < wb[2]) & (cand[:, 1] < wb[3]); pd = np.where(inw, 0., pd); cand, pd = cand[pd < 150], pd[pd < 150]; pt = shapely.points(cand)
 blocked4 = unary_union([b[0].buffer(4.) for b in BUILD]); shapely.prepare(blocked4)  # 숲 나무는 머리가 커서 건물에서 더 띄운다
 ok = ~shapely.contains(keepout, pt) & ~shapely.contains(blocked4, pt); cand, pd, pt = cand[ok], pd[ok], pt[ok]
 if gmap is not None: gi = gat(cand) > 1.5

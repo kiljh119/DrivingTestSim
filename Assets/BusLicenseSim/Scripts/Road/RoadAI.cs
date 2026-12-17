@@ -50,6 +50,9 @@ namespace BusSim
         }
 
         /// <summary>한 번 진행(점검에서 직접 부른다).</summary>
+        /// <summary>다른 차를 모두 치운다(코스·시험을 바꿀 때).</summary>
+        public void ClearCars() { while (cars.Count > 0) Recycle(cars.Count - 1); R.Movers.Clear(); }
+
         public void Step(BusController bus, float dt, int want)
         {
             for (int k = 0; k < 3 && cars.Count < want; k++) TrySpawn(bus);
@@ -61,7 +64,7 @@ namespace BusSim
                 var c = cars[i]; if ((c.Pos - pc).sqrMagnitude > 460f * 460f) { Recycle(i); continue; }
                 if (!Drive(c, dt, bus, pc, pTarget, pl, pu)) { Recycle(i); Removed++; }
             }
-            R.Movers.Clear(); foreach (var c in cars) R.Movers.Add(new RoadCourse.Mover { C = c.Pos, F = c.Fwd, Low = c.Low, Half = c.Len * 0.5f });
+            R.Movers.Clear(); foreach (var c in cars) R.Movers.Add(new RoadCourse.Mover { C = c.Pos, F = c.Fwd, Low = c.Low, Half = c.Len * 0.5f, V = c.V });
         }
 
         // ───────────────────── 만들기와 없애기 ─────────────────────
@@ -207,7 +210,7 @@ namespace BusSim
             if (c.To != null && c.Change > 0f) { Vector2 d2; float z2; Vector2 q = c.To.At(c.ToU, out d2, out z2); float t = Mathf.SmoothStep(0f, 1f, c.Change); Vector2 side = q - p; p = Vector2.Lerp(p, q, t); dz = Mathf.Lerp(dz, z2, t); d = (d + side.normalized * Mathf.Sin(t * Mathf.PI) * 0.12f).normalized; }
             if (c.Wheels != null && c.Wheels.Length > 0) { float ds = Vector2.Dot(p - c.Pos, d); if (Mathf.Abs(ds) < 5f) { c.Spin = Mathf.Repeat(c.Spin + ds / c.WheelR * Mathf.Rad2Deg, 360f); var q = Quaternion.Euler(c.Spin, 0f, 0f); foreach (var w in c.Wheels) w.localRotation = q; } } // 달린 만큼 바퀴를 굴린다
             c.Pos = p; c.Fwd = d; c.Low = dz < -1.5f;
-            c.T.position = Geo.To3(p, R.Ground(p) + dz); c.T.rotation = Quaternion.LookRotation(Geo.To3(d, 0f));
+            c.T.localPosition = Geo.To3(p, R.Ground(p) + dz); c.T.localRotation = Quaternion.LookRotation(Geo.To3(d, 0f));
         }
 
         void Lights(Car c)

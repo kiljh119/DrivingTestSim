@@ -94,7 +94,7 @@ namespace BusSim
 
         // ───────────────── 패드로 고르기 ─────────────────
         readonly List<Rect> rects = new List<Rect>(), drawn = new List<Rect>();
-        int sel; bool confirm, stickHeld, btnEnabled = true; object screenKey;
+        int sel; bool confirm, stickHeld, btnEnabled = true, toStart; object screenKey;
 
         public void Navigate()
         {
@@ -103,7 +103,7 @@ namespace BusSim
             if (!Equals(key, screenKey))
             {
                 screenKey = key;
-                sel = r.St == SimRoot.State.Menu && !r.ShowPhone && !r.ShowSettings ? (menuStart >= 0 ? menuStart : 5) : 0; // 메뉴에서는 '시험 시작'이 먼저 골라져 있다(위 = 종목, 오른쪽 = 과제 연습)
+                sel = 0; toStart = r.St == SimRoot.State.Menu && !r.ShowPhone && !r.ShowSettings; // 메뉴에서는 '시험 시작'이 먼저 골라져 있다(위 = 종목, 오른쪽 = 과제 연습). 차례는 한 번 그려 봐야 안다
                 rects.Clear();
                 return;
             }
@@ -166,7 +166,15 @@ namespace BusSim
             else if (r.St == SimRoot.State.Paused) DrawPause();
             else if (r.St == SimRoot.State.Menu) { if (r.ShowPhone) DrawPhone(); else DrawMenu(); }
             else if (r.St == SimRoot.State.Result) DrawResult();
-            if (repaint) { rects.Clear(); rects.AddRange(drawn); }
+            if (repaint)
+            {
+                if (toStart) { if (menuStart >= 0) sel = menuStart; toStart = false; }
+                else if (drawn.Count != rects.Count && sel < rects.Count && drawn.Count > 0) // 단추 수가 바뀌어도(1종 대형은 도로주행 단추가 없다) 고른 자리를 지킨다
+                {
+                    Vector2 c = rects[sel].center; int near = 0; for (int i = 1; i < drawn.Count; i++) if ((drawn[i].center - c).sqrMagnitude < (drawn[near].center - c).sqrMagnitude) near = i; sel = near;
+                }
+                rects.Clear(); rects.AddRange(drawn);
+            }
             if (r.ShowHelp) DrawHelp();
         }
 
@@ -376,7 +384,7 @@ namespace BusSim
             var cur = ex.Current; var em = r.Course.Emergency; if (em.Active && (em.Busy || cur == null)) cur = em; bool road = r.Road != null, alarm = cur == em && !r.AwaitOrder && !road;
             string name = road ? "도로주행 " + SimRoot.RoadCourseName + "코스" : r.AwaitOrder ? "시험 준비" : alarm ? "돌발  " + cur.Name : cur != null ? (ex.CurIndex + 1) + "/" + r.Course.Tasks.Count + "  " + cur.Name : "모든 과제 완료", st = !road && !r.AwaitOrder && cur != null && cur.Active ? Keys(cur.Status(ex)) : "";
             float nw = Mathf.Min(Wide(name, 15, true), 250f), sw = nw + 72f; var s = new Rect(right - sw, m, sw, 30); Fill(s, alarm ? Red : Night);
-            Txt(new Rect(s.x + 12, s.y, nw, 30), Cut(name, 15, nw + 1f), 15, Color.white, TextAnchor.MiddleLeft, true); Fill(new Rect(s.xMax - 48, s.y, 48, 30), Paper); Txt(new Rect(s.xMax - 48, s.y, 48, 30), ex.Score.ToString(), 18, ex.Score >= 80 ? Ink : Red, TextAnchor.MiddleCenter, true);
+            Txt(new Rect(s.x + 12, s.y, nw, 30), Cut(name, 15, nw + 1f), 15, Color.white, TextAnchor.MiddleLeft, true); Fill(new Rect(s.xMax - 48, s.y, 48, 30), Paper); Txt(new Rect(s.xMax - 48, s.y, 48, 30), ex.HideScore ? "--" : ex.Score.ToString(), 18, ex.Score >= ex.PassScore ? Ink : Red, TextAnchor.MiddleCenter, true);
             if (st.Length > 0) { float tw = Mathf.Min(Wide(st, 14), 290f), th = Tall(st, 14, tw + 1f) + 8f; var q = new Rect(right - tw - 24, s.yMax, tw + 24, th); Fill(q, Paper); Txt(new Rect(q.x + 12, q.y + 4, tw + 1f, th), st, 14, Red, TextAnchor.UpperLeft, false, true); }
             // ── 요령: 과제가 바뀌면 계기 띠 위에 잠깐 나왔다 사라진다(준비 안내는 출발지시까지 남는다)
             string hi = r.AwaitOrder ? Keys(PrepText()) : cur != null && !(cur.Active && r.ExamMode) ? Keys(cur.Hint) : ""; object hk = r.AwaitOrder ? (object)"prep" : cur;
@@ -415,6 +423,7 @@ namespace BusSim
         string PrepText()
         {
             bool auto = r.Bus.Spec.AutoTransmission;
+            if (r.Road != null) return (auto ? "1. 변속 레버 P 에서 시동(I)\n" : "1. 중립(N) 또는 클러치(Shift) 밟고 시동(I)\n") + "2. 안전벨트(B). 매지 않고 달리면 실격입니다\n준비가 되면 <b>Enter</b> 를 누르세요. 20초 안에 왼쪽 깜빡이(Q)를 켜고 출발합니다. 점수는 실제 시험처럼 끝난 뒤에 나옵니다.";
             if (!LicenseSpec.IsRegular(r.License)) return "1. 클러치(Shift) 밟고 시동(I)\n2. 안전벨트(B)\n3. 공기압 5.5bar 이상\n준비가 되면 <b>Enter</b> 를 누르세요. 출발지시 뒤 20초 안에 출발해야 하고, 30초를 넘기면 실격입니다.";
             return (auto ? "1. 변속 레버 P 에서 시동(I)\n" : "1. 중립(N) 또는 클러치(Shift) 밟고 시동(I)\n") + "2. 안전벨트(B). 매지 않고 달리면 실격입니다\n준비가 되면 <b>Enter</b> 를 누르세요. 기어, 전조등(L), 깜빡이(Q/E), 와이퍼(J) 가운데 두 가지를 시킨 뒤 출발지시가 나옵니다.";
         }
@@ -464,20 +473,24 @@ namespace BusSim
                 foreach (float bite in new[] { BusController.BiteLow, BusController.BiteHigh }) Fill(new Rect(px - 4, y + 54 - 44 * bite, 28, 1.5f), Amber);
             }
             pedal(1, "브", bus.BrakePedal, Rgb(0xFF5A44)); pedal(2, "가", bus.Throttle, Rgb(0x3BD16A));
-            string help = GamePad.Active ? GamePad.Start + " 멈춤" : "F1 조작법    Esc 멈춤"; if (r.ExamMode && (r.Exam.Running || r.Exam.Finished)) help = "<b>" + Clock(r.Exam.TimeUsed) + " / " + Clock(r.Exam.TimeLimit) + "</b>    " + help; float hw = Wide(help, 13) + 20; Fill(new Rect(14, RefH - 14 - 26, hw, 26), Night); Txt(new Rect(14, RefH - 14 - 26, hw, 26), help, 13, white, TextAnchor.MiddleCenter);
+            string help = GamePad.Active ? GamePad.Start + " 멈춤" : "F1 조작법    Esc 멈춤"; if (r.ExamMode && (r.Exam.Running || r.Exam.Finished)) help = "<b>" + Clock(r.Exam.TimeUsed) + (r.Road != null ? "" : " / " + Clock(r.Exam.TimeLimit)) + "</b>    " + help; float hw = Wide(help, 13) + 20; Fill(new Rect(14, RefH - 14 - 26, hw, 26), Night); Txt(new Rect(14, RefH - 14 - 26, hw, 26), help, 13, white, TextAnchor.MiddleCenter);
         }
 
         // ───────────────── 결과표 ─────────────────
         void DrawResult()
         {
-            var ex = r.Exam; bool pass = ex.Passed; int n = Mathf.Min(ex.Log.Count, 11); var rc = Centered(680, 400 + Mathf.Max(2, n) * 30 + (!pass && ex.FailReason.Length > 0 ? 40 : 0)); float x = rc.x + 40, w = rc.width - 80;
-            Txt(new Rect(x, rc.y + 26, w, 20), "자동차운전면허 장내기능시험 (연습용)", 15, Soft); Txt(new Rect(x, rc.y + 46, w, 48), "채 점 표", 36, Ink, TextAnchor.MiddleLeft, true); HLine(x, rc.y + 104, w, Ink, 2);
-            string[] k = { "응시종목", "점수", "걸린 시간" }, v = { LicenseSpec.TabName(r.License), ex.Score + "점", Clock(ex.TimeUsed) + " / " + Clock(ex.TimeLimit) };
-            for (int i = 0; i < 3; i++) { float y = rc.y + 106 + i * 40; Fill(new Rect(x, y, 120, 40), Faint); Txt(new Rect(x + 12, y, 120, 40), k[i], 16, Ink); Txt(new Rect(x + 136, y, 300, 40), v[i], i == 1 ? 22 : 18, i == 1 && ex.Score < 80 ? Red : Ink, TextAnchor.MiddleLeft, true); HLine(x, y + 40, w, Rule); }
+            var ex = r.Exam; bool pass = ex.Passed, road = r.Road != null;
+            // 같은 감점은 한 줄로 묶는다
+            var log = new List<LogEntry>(); var times = new List<int>();
+            foreach (var g in ex.Log) { int at = -1; for (int q = 0; q < log.Count; q++) if (log[q].Text == g.Text) at = q; if (at < 0) { log.Add(g); times.Add(1); } else { var z = log[at]; if (g.Points > 0) z.Points += g.Points; log[at] = z; times[at]++; } }
+            int n = Mathf.Min(log.Count, 11); var rc = Centered(680, 400 + Mathf.Max(2, n) * 30 + (!pass && ex.FailReason.Length > 0 ? 40 : 0)); float x = rc.x + 40, w = rc.width - 80;
+            Txt(new Rect(x, rc.y + 26, w, 20), road ? "자동차운전면허 도로주행시험 (연습용)" : "자동차운전면허 장내기능시험 (연습용)", 15, Soft); Txt(new Rect(x, rc.y + 46, w, 48), "채 점 표", 36, Ink, TextAnchor.MiddleLeft, true); HLine(x, rc.y + 104, w, Ink, 2);
+            string[] k = { "응시종목", "점수", "걸린 시간" }, v = { LicenseSpec.TabName(r.License), ex.Score + "점", Clock(ex.TimeUsed) + (road ? "" : " / " + Clock(ex.TimeLimit)) };
+            for (int i = 0; i < 3; i++) { float y = rc.y + 106 + i * 40; Fill(new Rect(x, y, 120, 40), Faint); Txt(new Rect(x + 12, y, 120, 40), k[i], 16, Ink); Txt(new Rect(x + 136, y, 300, 40), v[i], i == 1 ? 22 : 18, i == 1 && ex.Score < ex.PassScore ? Red : Ink, TextAnchor.MiddleLeft, true); HLine(x, y + 40, w, Rule); }
             float ty = rc.y + 246; Txt(new Rect(x, ty, w, 28), "감점 내역", 18, Ink, TextAnchor.MiddleLeft, true); HLine(x, ty + 32, w, Ink, 1.5f); ty += 34;
             for (int i = 0; i < n; i++)
             {
-                var e = ex.Log[ex.Log.Count - n + i]; float y = ty + i * 30; Txt(new Rect(x + 4, y, 60, 30), Clock(e.Time), 15, Soft); Txt(new Rect(x + 70, y, w - 150, 30), Cut(e.Text, 16, w - 150), 16, Ink); Txt(new Rect(x, y, w - 6, 30), e.Points < 0 ? "실격" : "-" + e.Points, 16, Red, TextAnchor.MiddleRight, true); HLine(x, y + 30, w, Rule);
+                var e = log[log.Count - n + i]; int cnt = times[log.Count - n + i]; float y = ty + i * 30; Txt(new Rect(x + 4, y, 60, 30), Clock(e.Time), 15, Soft); Txt(new Rect(x + 70, y, w - 150, 30), Cut(e.Text, 16, w - 180) + (cnt > 1 ? "  ×" + cnt : ""), 16, Ink); Txt(new Rect(x, y, w - 6, 30), e.Points < 0 ? "실격" : "-" + e.Points, 16, Red, TextAnchor.MiddleRight, true); HLine(x, y + 30, w, Rule);
             }
             if (n == 0) Txt(new Rect(x + 4, ty, w, 36), "감점 없음", 17, Ink);
             if (!pass && ex.FailReason.Length > 0 && true) Txt(new Rect(x + 4, ty + n * 30 + 8, w, 50), ex.FailReason, 16, Red, TextAnchor.UpperLeft, false, true);

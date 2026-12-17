@@ -95,6 +95,9 @@ namespace BusSim
 
     public class CourseData
     {
+        /// <summary>바퀴 자국 무늬(장내 코스). 이 코스를 달릴 때 셰이더 전역 값으로 건다.</summary>
+        public Texture2D WearTex; public Vector4 WearRect = new Vector4(0, 0, 1e-4f, 1e-4f);
+        public void ApplyWear() { Shader.SetGlobalTexture("_BusWear", WearTex != null ? WearTex : Texture2D.blackTexture); Shader.SetGlobalVector("_BusWearRect", WearRect); }
         public LicenseKind License = LicenseKind.Class1Large;
         public readonly List<LineFeature> Lines = new List<LineFeature>();
         public Area Pavement;                                        // 시험장 전체 포장면 외곽

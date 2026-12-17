@@ -36,7 +36,7 @@ namespace BusSim
                 if (wait[k] > 0f) wait[k] -= Time.deltaTime; else { at[k] += dir[k] * 15f * Time.deltaTime; if (at[k] > total - 8f || at[k] < 8f) { at[k] = Mathf.Clamp(at[k], 8f, total - 8f); dir[k] = -dir[k]; wait[k] = 20f; } }
                 float s = at[k]; int i = 1; while (i < Path.Length - 1 && s > (Path[i] - Path[i - 1]).magnitude) { s -= (Path[i] - Path[i - 1]).magnitude; i++; }
                 Vector3 a = Path[i - 1], b = Path[i], f = (b - a).normalized; Vector3 side = Vector3.Cross(Vector3.up, f).normalized * (dir[k] > 0 ? 1.3f : -1.3f);
-                Cars[k].position = a + f * Mathf.Min(s, (b - a).magnitude) + side + Vector3.up * 0.35f; Cars[k].rotation = Quaternion.LookRotation(f);
+                Cars[k].localPosition = a + f * Mathf.Min(s, (b - a).magnitude) + side + Vector3.up * 0.35f; Cars[k].localRotation = Quaternion.LookRotation(f); // 지도 기준(장내기능 때는 지도째 옮겨 둔다)
             }
         }
     }
@@ -108,9 +108,10 @@ namespace BusSim
         CourseData RunRoad(Transform parent, LicenseKind license)
         {
             R = RoadCourse.Load(); C = R; R.UseCourse(SimRoot.RoadCourseName); R.License = license; R.Low = false; R.ResetSignals();
+            R.PrepareField(); // 장내기능 코스 자리: 땅을 평평하게, 그 안의 나무·건물·가로등은 뺀다
             root = new GameObject("RoadCourse").transform; root.SetParent(parent, false);
             Shader.SetGlobalTexture("_BusWear", Texture2D.blackTexture); Shader.SetGlobalVector("_BusWearRect", new Vector4(0, 0, 1e-4f, 1e-4f));
-            Surfaces(); Curbs(); Tunnel(); Rails(); Lamps(); Trees(); Hedges(); PowerLines(); Buildings(); Viaduct(); Overpass(); Bridges(); Flyovers(); SceneRoads(); Signals(); Furniture();
+            Surfaces(); Curbs(); Tunnel(); Rails(); Lamps(); Trees(); Hedges(); PowerLines(); Buildings(); Viaduct(); Overpass(); Bridges(); Flyovers(); SceneRoads(); Signals(); Furniture(); TestCentre();
             return R;
         }
 
